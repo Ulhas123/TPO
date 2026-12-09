@@ -17,10 +17,14 @@
     {
       "binding": "DB",
       "database_name": "mits-tpo-db",
+      "database_id": "d47a62d7-0e0f-4f44-888b-a2713637b180",
       "migrations_dir": "worker/migrations"
     }
   ],
   "observability": {
-    "enabled": true
+    "enabled": true,
+    "traces": {
+      "enabled": true
+    }
   }
 }
