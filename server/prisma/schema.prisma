@@ -1,0 +1,89 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id               String            @id @default(uuid())
+  email            String            @unique
+  passwordHash     String
+  fullName         String
+  role             String            @default("STUDENT")
+  createdAt        DateTime          @default(now())
+  studentProfile   StudentProfile?
+  recruiterProfile RecruiterProfile?
+}
+
+model StudentProfile {
+  id                 String        @id @default(uuid())
+  userId             String        @unique
+  user               User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  rollNumber         String        @unique
+  branch             String
+  graduationYear     Int
+  cgpa               Float
+  activeBacklogs     Int           @default(0)
+  skills             String        @default("")
+  resumeUrl          String?
+  verificationStatus String        @default("PENDING")
+  updatedAt          DateTime      @updatedAt
+  applications       Application[]
+}
+
+model RecruiterProfile {
+  id             String   @id @default(uuid())
+  userId         String   @unique
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  companyName    String
+  designation    String
+  companyWebsite String   @default("")
+  phone          String   @default("")
+  approvalStatus String   @default("PENDING")
+  updatedAt      DateTime @updatedAt
+  drives         Drive[]
+}
+
+model Drive {
+  id                  String            @id @default(uuid())
+  postedByRecruiterId String?
+  postedByRecruiter   RecruiterProfile? @relation(fields: [postedByRecruiterId], references: [id], onDelete: SetNull)
+  companyName         String
+  roleTitle           String
+  description         String
+  driveType           String
+  compensation        String
+  location            String
+  minCgpa             Float             @default(0)
+  maxBacklogs         Int               @default(0)
+  allowedBranches     String
+  graduationYear      Int
+  deadline            DateTime
+  status              String            @default("OPEN")
+  rejectionReason     String?
+  createdAt           DateTime          @default(now())
+  applications        Application[]
+}
+
+model Application {
+  id        String         @id @default(uuid())
+  driveId   String
+  drive     Drive          @relation(fields: [driveId], references: [id], onDelete: Cascade)
+  studentId String
+  student   StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  status    String         @default("APPLIED")
+  appliedAt DateTime       @default(now())
+  updatedAt DateTime       @updatedAt
+
+  @@unique([driveId, studentId])
+}
+
+model Announcement {
+  id        String   @id @default(uuid())
+  title     String
+  message   String
+  createdAt DateTime @default(now())
+}

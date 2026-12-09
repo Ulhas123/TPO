@@ -1,0 +1,398 @@
+{
+  "institute": {
+    "name": "Madhav Institute of Technology & Science, Gwalior",
+    "shortName": "MITS-DU, Gwalior",
+    "establishedYear": 1957,
+    "status": "Deemed to be University (Declared under Distinct Category by Ministry of Education, Government of India, 2024)",
+    "accreditation": "NAAC Accredited with A++ Grade (CGPA 3.53)",
+    "motto": "Mission to Innovate Technology for Society",
+    "address": "Race Course Road, Gola Ka Mandir, Gwalior - 474005, Madhya Pradesh, India",
+    "website": "https://web.mitsgwalior.in/",
+    "studentEmailDomain": "mitsgwl.ac.in",
+    "officialEmailDomain": "mitsgwalior.in",
+    "enrollmentPrefix": "0901",
+    "enrollmentExample": "0901CS231007",
+    "contacts": {
+      "tpoOfficialEmail": "tnp@mitsgwalior.in",
+      "internshipQueryEmail": "internship@mitsgwalior.in",
+      "tpoOfficePhones": ["0751-2409362", "0751-2409332"],
+      "institutePhones": ["+91-751-2409300", "0751-240-9354"],
+      "viceChancellorEmail": "vicechancellor@mitsgwalior.in",
+      "directorEmail": "director@mitsgwalior.in",
+      "registrarEmail": "registrar@mitsgwalior.in",
+      "examEmail": "exam@mitsgwalior.in",
+      "imsEmail": "ims@mitsgwalior.in",
+      "tpoTeam": [
+        {
+          "name": "Mr. Vikram Singh Rajput",
+          "role": "Head - Training & Placement Cell",
+          "email": "vikram.rajput@mitsgwalior.in",
+          "sharedEmail": "tnp@mitsgwalior.in",
+          "phones": ["0751-2409362", "8516057887"]
+        },
+        {
+          "name": "Ms. Hemlata Arya",
+          "qualification": "B.Tech CSE, M.Tech IT",
+          "role": "Training & Placement Officer",
+          "email": "hemlataarya21@mitsgwalior.in",
+          "alternateEmail": "hemlataarya@mitsgwalior.in",
+          "sharedEmail": "tnp@mitsgwalior.in",
+          "phones": ["8109634322", "7000651502", "0751-2409362", "0751-2409332"]
+        },
+        {
+          "name": "Dr. Abhishek Bhatt",
+          "role": "Faculty Advisor, Training & Placement Cell",
+          "sharedEmail": "tnp@mitsgwalior.in",
+          "phones": ["0751-2409362", "0751-2409332"]
+        }
+      ]
+    },
+    "sourceUrls": {
+      "home": "https://web.mitsgwalior.in/",
+      "aboutTnp": "https://web.mitsgwalior.in/training-internship/about-training-internship",
+      "internshipAndPlacementPolicy": "https://web.mitsgwalior.in/training-internship/internship-policy",
+      "placementRecords": "https://web.mitsgwalior.in/training-internship/placement-records",
+      "leadingRecruiters": "https://web.mitsgwalior.in/training-internship/leading-recruiters",
+      "contactPerson": "https://web.mitsgwalior.in/training-internship/contact-person",
+      "prominentAlumni": "https://web.mitsgwalior.in/training-internship/prominent-alumni",
+      "contactUs": "https://web.mitsgwalior.in/index.php/contact-us",
+      "brochure2024Pdf": "https://web.mitsgwalior.in/images/mainmenu/MITS%20Deemed%20University%20Gwl%20Brochure%202024.pdf",
+      "internshipPolicyPdf": "https://web.mitsgwalior.in/images/mainmenu/internship%20policy%20revised%201.pdf",
+      "placementPolicyPdf": "https://drive.google.com/file/d/14gE5THNQVUgK_pKCbVGcc6yW9W0DVN-J/view?usp=sharing"
+    }
+  },
+  "branches": [
+    { "code": "CSE", "enrollmentCode": "CS", "name": "Computer Science & Engineering", "domain": "IT_DOMAIN" },
+    { "code": "IT", "enrollmentCode": "IT", "name": "Information Technology", "domain": "IT_DOMAIN" },
+    { "code": "AI_DS", "enrollmentCode": "AD", "name": "Centre for Artificial Intelligence (AI & DS / AIML)", "domain": "IT_DOMAIN" },
+    { "code": "CSD", "enrollmentCode": "CD", "name": "Computer Science & Design", "domain": "IT_DOMAIN" },
+    { "code": "CSBS", "enrollmentCode": "CB", "name": "Computer Science & Business System", "domain": "IT_DOMAIN" },
+    { "code": "IOT", "enrollmentCode": "IO", "name": "Centre for Internet of Things (IoT)", "domain": "CORE_AND_IT" },
+    { "code": "MAC", "enrollmentCode": "AM", "name": "Engineering Mathematics & Computing", "domain": "IT_DOMAIN" },
+    { "code": "ECE", "enrollmentCode": "EC", "name": "Electronics Engineering", "domain": "CORE" },
+    { "code": "ET", "enrollmentCode": "ET", "name": "Electronics & Telecommunications Engineering", "domain": "CORE" },
+    { "code": "EE", "enrollmentCode": "EE", "name": "Electrical Engineering", "domain": "CORE" },
+    { "code": "ME", "enrollmentCode": "ME", "name": "Mechanical Engineering", "domain": "CORE" },
+    { "code": "CE", "enrollmentCode": "CE", "name": "Civil Engineering", "domain": "CORE" },
+    { "code": "CM", "enrollmentCode": "CM", "name": "Chemical Engineering", "domain": "CORE" },
+    { "code": "MCA", "enrollmentCode": "MC", "name": "Masters in Computer Applications", "domain": "IT_DOMAIN" }
+  ],
+  "placementPolicy": {
+    "title": "Training & Placement Cell – Placement Policy (MITS-DU, Gwalior)",
+    "signatories": [
+      "Ms. Hemlata Arya (T & P Officer)",
+      "Mr. Vikram Rajput (Head - T & P Cell)",
+      "Dr. Manjaree Pandit (Pro Vice-Chancellor)"
+    ],
+    "keyParameters": {
+      "oneStudentOneJob": true,
+      "massRecruiterToCoreAllowed": true,
+      "itMassRecruiterConsideredCoreForItBranches": true,
+      "coreUpgradeCtcMultiplier": 2.0,
+      "coreUpgradeRequiresStrictDoubleWithoutRoundOff": true,
+      "minimumMandatoryDriveCtcLpa": 3.0,
+      "consecutiveSkipsBeforeDebarment": 2,
+      "midProcessWithdrawalAllowed": false,
+      "directHrContactAllowed": false
+    },
+    "rules": [
+      {
+        "ruleNumber": 1,
+        "category": "General",
+        "title": "Student Responsibility",
+        "text": "Applying for a company or joining a company is entirely the responsibility/decision of the student concerned."
+      },
+      {
+        "ruleNumber": 2,
+        "category": "Eligibility",
+        "title": "Full-Time Final Year Eligibility",
+        "text": "All full-time final year students of MITS-DU, Gwalior are eligible to participate in the hiring process for placements through the Training and Placement (T&P) Cell."
+      },
+      {
+        "ruleNumber": 3,
+        "category": "Registration",
+        "title": "Strict Registration Deadline",
+        "text": "After last date of registration process, NO form will be entertained. Those students who do not register will be treated as not interested and they will NOT BE ALLOWED to attend campus placement process of any company."
+      },
+      {
+        "ruleNumber": 4,
+        "category": "Profile Integrity",
+        "title": "Self-Update of Credentials & Backlogs",
+        "text": "Students will have to update their credentials/backlog & revaluation result or any other data in the T&P cell on their own if any changes arise after registration."
+      },
+      {
+        "ruleNumber": 5,
+        "category": "Profile Integrity",
+        "title": "No False or Misleading Information",
+        "text": "It is expected that a student shall NOT furnish any ambiguous/wrong/fraudulent/misleading information in his/her registration form. If found at any stage his/her candidature or selection can be cancelled."
+      },
+      {
+        "ruleNumber": 6,
+        "category": "Discipline",
+        "title": "Zero Tolerance for Misbehaviour",
+        "text": "Any sort of misbehaviour on the part of students which affects the decorum of the Institute/ T&P Cell/ visiting Company during the Training Sessions/Workshops conducted by T&P cell, PPTs (Pre-Placement Talks) at the time of campus process or the selection process, attracts a penalty or he/she can be BLACKLISTED from all the campus selection process at the Institute."
+      },
+      {
+        "ruleNumber": 7,
+        "category": "Communication",
+        "title": "Registered Email ID Communication",
+        "text": "All the information related to the placement will be sent through REGISTERED EMAIL ID ONLY in this registration. All the students are required to check their registered mail regularly on daily basis for updates."
+      },
+      {
+        "ruleNumber": 8,
+        "category": "Offer Policy",
+        "title": "One Student One Job (with Mass Recruiter to Core Exception)",
+        "text": "The Institute's placement policy is ONE STUDENT ONE JOB. However, if the first job is from a Mass Recruiter Company or Day 1 - IT Company, the student may sit for Core company of their domain in addition. Although, IT mass recruiting will be considered core for IT-Domain branches."
+      },
+      {
+        "ruleNumber": 9,
+        "category": "Offer Policy",
+        "title": "Double CTC (2x) Upgrade Rule",
+        "text": "Apart from the above rule, if any student has an offer in hand from their core domain company, then he/she can appear only for the company which will be offering Double Salary Package (CTC) or more than Double of the previous offer. (For e.g. If any student is having job offer of 3.0 LPA then he can appear in the companies offering 6.0 LPA or more, no round off.)"
+      },
+      {
+        "ruleNumber": 10,
+        "category": "Offer Policy",
+        "title": "Automatic Revocation on Core Selection",
+        "text": "While entering into the process of the core domain company students must ensure that their Mass Recruiter/IT company offer will be revoked upon the selection in core Domain Company. Students have to decide the choice of the company in advance, before the selection process of the next company. (E.g., If students are having an offer of Accenture but he/she wants to go ahead with another core company called Lupin, in that case if he/she got selected in Lupin then his/her Accenture's offer will be revoked automatically)."
+      },
+      {
+        "ruleNumber": 11,
+        "category": "Participation",
+        "title": "Two-Skip & Minimum 3.0 LPA Rule",
+        "text": "If a student skips the placement process of two companies in a row, or doesn't take part in a company offering a minimum salary of Rs. 3.0 LPA (if they are eligible), the institute will NOT allow them to attend the next company's placement. This rule applies to all genuine companies in the technical field."
+      },
+      {
+        "ruleNumber": 12,
+        "category": "Participation",
+        "title": "Not Interested Marking & Undertaking",
+        "text": "Such students' names will be removed from the placement process and marked as 'Not Interested,' after which they will be required to compulsorily submit an undertaking."
+      },
+      {
+        "ruleNumber": 13,
+        "category": "Exceptions",
+        "title": "Company/PSU Specific Overrides",
+        "text": "Above mentioned rule No. 8, 9 and 10 can be changed as per the demand & requirement of the visiting Company/PSU's for the campus recruitment which will be declared before the selection process."
+      },
+      {
+        "ruleNumber": 14,
+        "category": "Documentation",
+        "title": "Institute-Format Resume Mandatory",
+        "text": "At the time of appearing for interviews online/offline, students MUST carry copies of their resume in the format given by Institute in soft copy / hard copy. Discrepancies in resumes are not appreciated by companies and may become a cause for rejection."
+      },
+      {
+        "ruleNumber": 15,
+        "category": "Discipline",
+        "title": "Formal Dress & Identity Card",
+        "text": "All students appearing in campus recruitment process are required to attend the process on the scheduled time and in proper FORMAL DRESS with their IDENTITY CARDS at all times during interviews & screening tests, otherwise they will not be allowed to attend the campus selection process."
+      },
+      {
+        "ruleNumber": 16,
+        "category": "Documentation",
+        "title": "Original Certificates & Resume Folder",
+        "text": "Students must carry a complete file with original certificates, passport size photographs, photocopies and few copies of resumes thereof while appearing for the interviews. (Resumes should be in MITS College format only which will be provided by T&P Cell)."
+      },
+      {
+        "ruleNumber": 17,
+        "category": "Discipline",
+        "title": "No Mid-Process Withdrawal",
+        "text": "Once students have confirmed for the process or appeared for any step of company's processes like Pre-Registration or confirmation, PPT, Written Test / Online Test or GD, he/she CANNOT withdraw from the recruitment process in between at any stage. Otherwise, he/she would have to face the actions taken by the authority and may be BLACKLISTED for all campus processes further."
+      },
+      {
+        "ruleNumber": 18,
+        "category": "Communication",
+        "title": "No Direct Contact with Company HR",
+        "text": "Students need to follow proper communication channel through T&P Cell and as informed by T&P Cell for specific company. Students can not directly contact Company's HR Team or any official for their any concern."
+      },
+      {
+        "ruleNumber": 19,
+        "category": "Offer Policy",
+        "title": "No Further Drives After Joining",
+        "text": "Once Student is selected through campus process and have already joined the company with any given salary, he/she will not be able to appear in any other company's processes which will be coming after joining or at the end of season."
+      },
+      {
+        "ruleNumber": 20,
+        "category": "Offer Policy",
+        "title": "T&P Off-Campus Equivalent to On-Campus",
+        "text": "Any off-campus placement process which will be conducted through T&P Cell, MITS-DU, Gwalior will be treated equivalent to on-campus placement."
+      },
+      {
+        "ruleNumber": 21,
+        "category": "Profile Integrity",
+        "title": "Student Data Responsibility",
+        "text": "Each student is responsible for the data in database and cannot hold T&P Cell responsible for any errors."
+      },
+      {
+        "ruleNumber": 22,
+        "category": "Support",
+        "title": "T&P Query & Contact Channel",
+        "text": "For any queries, students should contact T&P coordinators (Faculty/Students) of their branch and can also send an e-mail to T&P Cell at tnp@mitsgwalior.in. Also, students can visit T&P Cell directly for any query."
+      },
+      {
+        "ruleNumber": 23,
+        "category": "Discipline",
+        "title": "Reputation & Blacklisting Clause",
+        "text": "If students break any rule mentioned above in this Policy or create any related issues which will raise a concern on the reputation of T&P Cell and MITS-DU, in this case, students can be BLACKLISTED from all the process of T&P Cell."
+      }
+    ]
+  },
+  "internshipPolicy": {
+    "title": "VIII Semester Internship / Project Policy (DLC-9)",
+    "courseCode": "DLC-9",
+    "credits": 3,
+    "totalMarks": 400,
+    "endSemMarks": 250,
+    "labWorkMarks": 150,
+    "duration": "4-6 Months (Full VIII Semester)",
+    "preferablyPaid": true,
+    "nocWorkflow": [
+      "Fill Student Internship Request Form along with authentic Internship Offer Letter or official company approval email.",
+      "Submit request to HoD / Departmental Internship Coordinator (DIC) / Faculty In-Charge with tnp@mitsgwalior.in in CC.",
+      "Department verifies company authenticity and domain relevance and forwards approval to tnp@mitsgwalior.in.",
+      "T&P Cell issues official NOC (hard copy or email) before the student joins the industry/organization."
+    ],
+    "evaluationRequirements": [
+      "Dual mentorship: one Industry Mentor and one Faculty Mentor (10-20 students per faculty mentor).",
+      "Fortnightly Progress Report (FPR) graded and signed by the industry mentor.",
+      "Plagiarism check via Turnitin and first-page abstract in Hindi.",
+      "End-term evaluation via seminar/presentation and viva by department panel."
+    ]
+  },
+  "placementStatistics": {
+    "overallYearly": [
+      { "year": 2025, "totalIntake": 1380, "eligibleStudents": 1103, "companiesVisited": 68, "totalPlaced": 690, "offersNote": "691+ Offers", "highestLpa": "40.0 LPA*", "averageLpa": "5.53 LPA" },
+      { "year": 2024, "totalIntake": 1200, "eligibleStudents": 1093, "companiesVisited": 76, "totalPlaced": 653, "offersNote": "668+ Offers", "highestLpa": "25.56 LPA", "averageLpa": "5.31 LPA" },
+      { "year": 2023, "totalIntake": 960, "eligibleStudents": 895, "companiesVisited": 58, "totalPlaced": 667, "highestLpa": "20.16 LPA", "averageLpa": "5.09 LPA" },
+      { "year": 2022, "totalIntake": 990, "eligibleStudents": 845, "companiesVisited": 56, "totalPlaced": 761, "highestLpa": "1.0 Crore*", "averageLpa": "6.46 LPA" },
+      { "year": 2021, "totalIntake": 930, "eligibleStudents": 682, "companiesVisited": 56, "totalPlaced": 571, "highestLpa": "10.0 LPA", "averageLpa": "4.59 LPA" }
+    ],
+    "averageExclusionNote": "Highest CTC of Rs. 1.0 Cr (2022) and Rs. 40.0 LPA (2025) are excluded from the average salary calculation.",
+    "internshipYearly": [
+      { "year": 2024, "totalStudents": 975, "studentsDoneInternship": 873, "studentsReceivedStipend": 311, "highestStipendPerMonthInr": 110000 },
+      { "year": 2023, "totalStudents": 997, "studentsDoneInternship": 925, "studentsReceivedStipend": 229, "highestStipendPerMonthInr": 98000 },
+      { "year": 2022, "totalStudents": 621, "studentsDoneInternship": 535, "studentsReceivedStipend": 170, "highestStipendPerMonthInr": 87000 }
+    ],
+    "branchwiseHighlights": [
+      { "branch": "CSE", "year": 2025, "intake": 120, "eligible": 134, "companiesVisited": 26, "placed": 84, "highestLpa": "38 LPA", "averageLpa": "8.5 LPA" },
+      { "branch": "CSE", "year": 2024, "intake": 120, "eligible": 127, "companiesVisited": 51, "placed": 120, "highestLpa": "25.56 LPA", "averageLpa": "7 LPA" },
+      { "branch": "CSE", "year": 2023, "intake": 120, "eligible": 145, "companiesVisited": 46, "placed": 162, "highestLpa": "20.16 LPA", "averageLpa": "5.6 LPA" },
+      { "branch": "CSD", "year": 2025, "intake": 60, "eligible": 59, "companiesVisited": 23, "placed": 29, "highestLpa": "6.75 LPA", "averageLpa": "4.8 LPA" },
+      { "branch": "IOT", "year": 2025, "intake": 120, "eligible": 114, "companiesVisited": 23, "placed": 53, "highestLpa": "6.75 LPA", "averageLpa": "5.1 LPA" },
+      { "branch": "IOT", "year": 2024, "intake": 120, "eligible": 116, "companiesVisited": 41, "placed": 85, "highestLpa": "12 LPA", "averageLpa": "5.2 LPA" },
+      { "branch": "CE", "year": 2025, "intake": 120, "eligible": 74, "companiesVisited": 23, "placed": 41, "highestLpa": "7.08 LPA", "averageLpa": "4.7 LPA" },
+      { "branch": "CE", "year": 2024, "intake": 120, "eligible": 90, "companiesVisited": 21, "placed": 37, "highestLpa": "5.2 LPA", "averageLpa": "4 LPA" }
+    ],
+    "notableRecentOffers": [
+      { "year": 2025, "company": "Google", "ctc": "38 LPA", "student": "Saumya Sethi" },
+      { "year": 2025, "company": "Aereo", "ctc": "16 LPA", "student": "Ashutosh Tripathi" },
+      { "year": 2025, "company": "Hays", "ctc": "14 LPA", "student": "Riya Singhal" },
+      { "year": 2025, "company": "Global Roots Inc.", "ctc": "12 LPA", "student": "Om Tiwari" },
+      { "year": 2025, "company": "LIFTOFF Technologies LLP", "ctc": "11.10 LPA", "student": "Chirag Bachwani" },
+      { "year": 2025, "company": "Louisa AI", "ctc": "11 LPA", "student": "Keertan Sharma" },
+      { "year": 2025, "company": "Tejas Networks", "ctc": "10 LPA", "student": "Rahul Rawat, Nishika Garg" },
+      { "year": 2025, "company": "Edu-versity Ltd.", "ctc": "8 LPA", "student": "Abhay Pratap Singh Jadon" },
+      { "year": 2024, "company": "Google", "ctc": "25.56 LPA", "student": "Juhi Jain" },
+      { "year": 2024, "company": "Green Living LLC", "ctc": "25 LPA", "student": "Abhishek Yadav" },
+      { "year": 2024, "company": "Amazon", "ctc": "20 LPA", "student": "Rakhi Sehrawat" },
+      { "year": 2024, "company": "Xcelyst Tech Solution", "ctc": "15 LPA", "student": "Prasuk Jain" },
+      { "year": 2024, "company": "Ziffi Chess", "ctc": "15 LPA", "student": "Parth Dhingra" },
+      { "year": 2024, "company": "GE Digital", "ctc": "14 LPA", "student": "Rakhi Sehrawat" },
+      { "year": 2024, "company": "Airbus India Pvt. Ltd.", "ctc": "12 LPA", "student": "Krishnika Gupta" },
+      { "year": 2024, "company": "Cloudologix", "ctc": "12 LPA", "student": "Prathmesh Soni" },
+      { "year": 2024, "company": "Shopflo Technologies Private Limited", "ctc": "12 LPA", "student": "Divyansh Soni" }
+    ]
+  },
+  "leadingRecruiters": [
+    { "name": "Google", "category": "IT_PRODUCT", "isMassRecruiter": false, "observedCtc": "38 LPA / 25.56 LPA", "branches": ["CSE", "IT", "AI_DS", "ECE"] },
+    { "name": "Microsoft", "category": "IT_PRODUCT", "isMassRecruiter": false, "branches": ["CSE", "IT", "AI_DS"] },
+    { "name": "Amazon", "category": "IT_PRODUCT", "isMassRecruiter": false, "observedCtc": "20 LPA", "branches": ["CSE", "IT", "AI_DS", "ECE"] },
+    { "name": "Goldman Sachs", "category": "ANALYTICS_FINTECH", "isMassRecruiter": false, "branches": ["CSE", "IT", "AI_DS", "MAC"] },
+    { "name": "Salesforce", "category": "IT_PRODUCT", "isMassRecruiter": false, "branches": ["CSE", "IT", "AI_DS"] },
+    { "name": "Directi", "category": "IT_PRODUCT", "isMassRecruiter": false, "branches": ["CSE", "IT"] },
+    { "name": "Aereo", "category": "IT_PRODUCT", "isMassRecruiter": false, "observedCtc": "16 LPA", "branches": ["CSE", "IT", "ECE", "ME", "AI_DS"] },
+    { "name": "GE Digital", "category": "IT_PRODUCT", "isMassRecruiter": false, "observedCtc": "14 LPA", "branches": ["CSE", "IT", "ECE", "EE"] },
+    { "name": "Airbus India Pvt. Ltd.", "category": "CORE_ENGINEERING", "isMassRecruiter": false, "observedCtc": "12 LPA", "branches": ["CSE", "IT", "ECE", "EE", "ME", "AI_DS"] },
+    { "name": "Tejas Networks", "category": "CORE_ENGINEERING", "isMassRecruiter": false, "observedCtc": "10 LPA", "branches": ["CSE", "IT", "ECE", "ET", "IOT"] },
+    { "name": "Cloudologix", "category": "IT_PRODUCT", "isMassRecruiter": false, "observedCtc": "12 LPA", "branches": ["CSE", "IT", "IOT", "AI_DS"] },
+    { "name": "Shopflo Technologies", "category": "IT_PRODUCT", "isMassRecruiter": false, "observedCtc": "12 LPA", "branches": ["CSE", "IT", "AI_DS"] },
+    { "name": "Louisa AI", "category": "IT_PRODUCT", "isMassRecruiter": false, "observedCtc": "11 LPA", "branches": ["CSE", "IT", "AI_DS"] },
+    { "name": "LIFTOFF Technologies LLP", "category": "IT_PRODUCT", "isMassRecruiter": false, "observedCtc": "11.10 LPA", "branches": ["CSE", "IT", "AI_DS"] },
+    { "name": "Global Roots Inc.", "category": "IT_PRODUCT", "isMassRecruiter": false, "observedCtc": "12 LPA", "branches": ["CSE", "IT", "AI_DS"] },
+    { "name": "Hays", "category": "ANALYTICS_FINTECH", "isMassRecruiter": false, "observedCtc": "14 LPA", "branches": ["CSE", "IT", "AI_DS"] },
+    { "name": "Xcelyst Tech Solution", "category": "IT_PRODUCT", "isMassRecruiter": false, "observedCtc": "15 LPA", "branches": ["CSE", "IT", "AI_DS"] },
+    { "name": "Ziffi Chess", "category": "IT_PRODUCT", "isMassRecruiter": false, "observedCtc": "15 LPA", "branches": ["CSE", "IT", "CSD"] },
+    { "name": "Accenture", "category": "IT_SERVICES_MASS", "isMassRecruiter": true, "branches": ["CSE", "IT", "ECE", "EE", "ME", "CE", "AI_DS", "MCA"] },
+    { "name": "TCS", "category": "IT_SERVICES_MASS", "isMassRecruiter": true, "branches": ["CSE", "IT", "ECE", "EE", "ME", "CE", "AI_DS", "MCA"] },
+    { "name": "Infosys", "category": "IT_SERVICES_MASS", "isMassRecruiter": true, "branches": ["CSE", "IT", "ECE", "EE", "ME", "CE", "AI_DS", "MCA"] },
+    { "name": "Wipro", "category": "IT_SERVICES_MASS", "isMassRecruiter": true, "branches": ["CSE", "IT", "ECE", "EE", "ME", "CE", "AI_DS", "MCA"] },
+    { "name": "Capgemini", "category": "IT_SERVICES_MASS", "isMassRecruiter": true, "branches": ["CSE", "IT", "ECE", "EE", "ME", "CE", "AI_DS", "MCA"] },
+    { "name": "Cognizant", "category": "IT_SERVICES_MASS", "isMassRecruiter": true, "branches": ["CSE", "IT", "ECE", "EE", "ME", "CE", "IOT", "MCA"] },
+    { "name": "HCL Technologies", "category": "IT_SERVICES_MASS", "isMassRecruiter": true, "branches": ["CSE", "IT", "ECE", "EE", "AI_DS"] },
+    { "name": "Tech Mahindra", "category": "IT_SERVICES_MASS", "isMassRecruiter": true, "branches": ["CSE", "IT", "ECE", "EE", "ME"] },
+    { "name": "LTI (L&T Infotech)", "category": "IT_SERVICES_MASS", "isMassRecruiter": true, "branches": ["CSE", "IT", "ECE", "AI_DS"] },
+    { "name": "IBM", "category": "IT_SERVICES_MASS", "isMassRecruiter": false, "branches": ["CSE", "IT", "ECE", "AI_DS"] },
+    { "name": "Deloitte", "category": "ANALYTICS_FINTECH", "isMassRecruiter": false, "branches": ["CSE", "IT", "AI_DS", "CSBS"] },
+    { "name": "Persistent Systems", "category": "IT_PRODUCT", "isMassRecruiter": false, "branches": ["CSE", "IT", "AI_DS", "CSD"] },
+    { "name": "Impetus", "category": "IT_PRODUCT", "isMassRecruiter": false, "branches": ["CSE", "IT", "AI_DS"] },
+    { "name": "Newgen", "category": "IT_PRODUCT", "isMassRecruiter": false, "branches": ["CSE", "IT", "MCA"] },
+    { "name": "GlobalLogic", "category": "IT_PRODUCT", "isMassRecruiter": false, "branches": ["CSE", "IT", "AI_DS"] },
+    { "name": "Amdocs", "category": "IT_PRODUCT", "isMassRecruiter": false, "branches": ["CSE", "IT", "ECE"] },
+    { "name": "Hexaware Technologies", "category": "IT_SERVICES_MASS", "isMassRecruiter": true, "branches": ["CSE", "IT", "ECE", "EE"] },
+    { "name": "Zensar Technologies", "category": "IT_SERVICES_MASS", "isMassRecruiter": true, "branches": ["CSE", "IT", "ECE"] },
+    { "name": "Mindtree", "category": "IT_SERVICES_MASS", "isMassRecruiter": true, "branches": ["CSE", "IT", "ECE"] },
+    { "name": "Quick Heal", "category": "IT_PRODUCT", "isMassRecruiter": false, "branches": ["CSE", "IT", "AI_DS"] },
+    { "name": "Samsung India", "category": "IT_PRODUCT", "isMassRecruiter": false, "branches": ["CSE", "IT", "ECE"] },
+    { "name": "CG Power (Crompton Greaves)", "category": "CORE_ENGINEERING", "isMassRecruiter": false, "branches": ["EE", "ECE", "ME"] },
+    { "name": "L&T Constructions", "category": "CORE_ENGINEERING", "isMassRecruiter": false, "branches": ["CE", "EE", "ME"] },
+    { "name": "Schneider Electric", "category": "CORE_ENGINEERING", "isMassRecruiter": false, "branches": ["EE", "ECE", "ME"] },
+    { "name": "Cummins India", "category": "CORE_ENGINEERING", "isMassRecruiter": false, "branches": ["ME", "EE"] },
+    { "name": "Tata Projects", "category": "CORE_ENGINEERING", "isMassRecruiter": false, "branches": ["CE", "EE", "ME"] },
+    { "name": "Tata Motors", "category": "CORE_ENGINEERING", "isMassRecruiter": false, "branches": ["ME", "EE", "ECE"] },
+    { "name": "Tata Elxsi", "category": "CORE_ENGINEERING", "isMassRecruiter": false, "branches": ["ECE", "CSE", "IT", "IOT"] },
+    { "name": "Tata Technologies", "category": "CORE_ENGINEERING", "isMassRecruiter": false, "branches": ["ME", "CSE", "IT", "ECE"] },
+    { "name": "Mahindra & Mahindra", "category": "CORE_ENGINEERING", "isMassRecruiter": false, "branches": ["ME", "EE", "CE"] },
+    { "name": "Volvo Eicher", "category": "CORE_ENGINEERING", "isMassRecruiter": false, "branches": ["ME", "EE"] },
+    { "name": "UltraTech Cement", "category": "CORE_ENGINEERING", "isMassRecruiter": false, "branches": ["CE", "ME", "CM"] },
+    { "name": "Heidelberg Cement", "category": "CORE_ENGINEERING", "isMassRecruiter": false, "branches": ["CE", "ME", "CM"] },
+    { "name": "JSW", "category": "CORE_ENGINEERING", "isMassRecruiter": false, "branches": ["ME", "EE", "CE", "CM"] },
+    { "name": "Essar Group", "category": "CORE_ENGINEERING", "isMassRecruiter": false, "branches": ["ME", "EE", "CE", "CM"] },
+    { "name": "Suzlon Energy Ltd.", "category": "CORE_ENGINEERING", "isMassRecruiter": false, "branches": ["EE", "ME", "CE"] },
+    { "name": "BORL (Bharat Oman Refineries)", "category": "CORE_ENGINEERING", "isMassRecruiter": false, "branches": ["CM", "ME", "EE"] },
+    { "name": "Indian Oil-Adani Gas Pvt. Ltd.", "category": "CORE_ENGINEERING", "isMassRecruiter": false, "branches": ["CM", "ME", "CE"] },
+    { "name": "Lupin India", "category": "PHARMA_CHEMICAL_BIOTECH", "isMassRecruiter": false, "branches": ["CM", "ME", "EE"] },
+    { "name": "Sunpharma", "category": "PHARMA_CHEMICAL_BIOTECH", "isMassRecruiter": false, "branches": ["CM"] },
+    { "name": "Reliance Jio", "category": "CORE_ENGINEERING", "isMassRecruiter": false, "branches": ["ECE", "ET", "CSE", "IT"] },
+    { "name": "Indian Navy", "category": "PSU_DEFENCE", "isMassRecruiter": false, "branches": ["ME", "EE", "ECE", "CSE", "CE"] },
+    { "name": "Indian Air Force", "category": "PSU_DEFENCE", "isMassRecruiter": false, "branches": ["ME", "EE", "ECE", "CSE"] }
+  ],
+  "additionalRecruiterNamesFromWebsite": [
+    "A1 Fence", "Acuity Knowledge", "AdmitKard", "Aensar", "Air Products", "AITHENT",
+    "Asahi India Glass Ltd.", "Atos Syntel", "Bajaj Finserv Ltd.", "Berger Paints",
+    "BharatNXT", "Birla Corporation", "Birlasoft", "BookMyShow", "Britannia",
+    "Bugsmirror", "Bunge India Pvt. Ltd.", "BYJU'S", "Cadbury India Ltd.",
+    "Cameron Schlumberger", "Capillary Technologies", "CMC", "Consolidated Gulf Co.",
+    "CPC Diagnostic Pvt. Ltd.", "CSC", "CSG", "CSS Corp", "DCM Shriram",
+    "DD Enterprises", "Deqode", "Diaspark Infotech Pvt. Ltd.", "e-Biz Technocrats",
+    "EC-Council", "Edu-versity Ltd.", "Eicher Tractor", "Emerald Industries",
+    "Energy Infratech", "ePragya", "ERA Group", "Essel Vidyut Vitran", "EWDPL",
+    "FiftyFive Technologies", "Fiserv", "Godrej", "Go Digit", "Green Living LLC",
+    "Grifeo Technologies", "Harihar Biotech", "HDFC", "Helium Consulting", "Hitachi",
+    "Honeywell", "HP Inc", "IndiaMart", "Indian Hume Pipe Company", "Innoeye",
+    "Ion Exchange", "ITD Cementation", "J K Industries Group", "Jamna Auto Industries",
+    "Jaro Education", "Jaypee Group", "JMC Projects (India) Ltd.", "Johnson",
+    "Josh Technologies", "Kalpataru", "Kloudspot", "Knorr-Bremse", "Linde Engineering",
+    "LiuGong", "Mahindra EPC", "Mahindra Susten", "Matrecomm", "mCarbon",
+    "Merkle Sokrati", "Metacube", "Microweb", "Mobiloitte Technologies", "MPRRDA",
+    "Must Garment", "NBC Bearings", "Nexturn Technologies", "NKS Agro",
+    "Norican Group (DISA India)", "Novel Patterns", "Omics International",
+    "Parallel Wireless", "Patni", "Practo Technologies Pvt. Ltd.",
+    "Praedico Global Research (Stock Gurukul)", "Prime Lab New York",
+    "Prism Johnson Limited", "PubMatic", "Punj Lloyd Ltd.", "Quikr", "R1RCM",
+    "Ranbaxy", "Reliance Life Science", "RxLogix", "Sagar Manufacturers Pvt. Ltd.",
+    "SimplyfyVms", "SIVA Group", "Smart Controls India Pvt. Ltd.", "SmartSoCs",
+    "Sopra Steria", "Sudarshan Chemicals", "Surya Roshni Ltd.", "Syndicate",
+    "Tata AIG", "TEK Systems", "Tiger Analytics", "Torrecid",
+    "TradeIndia Research Campus", "Trident Group", "TURCK India", "UHP Technology",
+    "Vatika", "Virtusa", "Vodafone", "XorLabs", "Zomato", "Zycus"
+  ]
+}
