@@ -1,6 +1,6 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "mits-tpo-portal",
+  "name": "tpo-portal",
   "main": "worker/src/index.ts",
   "compatibility_date": "2026-01-01",
   "keep_vars": true,

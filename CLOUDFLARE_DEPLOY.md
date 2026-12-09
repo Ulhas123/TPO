@@ -1,6 +1,6 @@
 # Deploying MITS-DU TPO Portal to Cloudflare
 
-This project is configured as a single **Cloudflare Worker with Static Assets + Cloudflare D1** (`wrangler.jsonc`), so the React frontend (`client/`) and API + resume storage (`worker/`) deploy together under one origin without requiring a credit card or R2 bucket.
+This project is configured as a single **Cloudflare Worker with Static Assets + Cloudflare D1** (`wrangler.jsonc`), so the React frontend (`client/`) and API + resume storage (`worker/`) deploy together under one origin (`tpo-portal.mits-gwalior.workers.dev`) without requiring a credit card or R2 bucket.
 
 ## Architecture on Cloudflare
 - **Frontend (`client/dist`)**: Served via Cloudflare Workers Static Assets with `single-page-application` fallback.
