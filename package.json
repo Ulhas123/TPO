@@ -1,0 +1,21 @@
+{
+  "name": "mits-tpo-portal",
+  "version": "1.0.0",
+  "private": true,
+  "workspaces": [
+    "client",
+    "worker"
+  ],
+  "scripts": {
+    "dev:client": "npm --workspace=client run dev",
+    "dev:worker": "wrangler dev",
+    "build": "npm --workspace=client run build",
+    "deploy": "npm run build && wrangler deploy",
+    "typecheck": "npm --workspace=client run typecheck && npm --workspace=worker run typecheck",
+    "db:migrate:local": "wrangler d1 migrations apply DB --local",
+    "db:migrate:remote": "wrangler d1 migrations apply DB --remote"
+  },
+  "devDependencies": {
+    "wrangler": "^4.0.0"
+  }
+}

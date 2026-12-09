@@ -8,6 +8,11 @@ build/
 # Environment variables
 .env
 .env.local
+.dev.vars
+
+# Cloudflare Wrangler
+.wrangler/
+worker-configuration.d.ts
 
 # SQLite database
 *.db
