@@ -1,15 +1,63 @@
-import { useCallback, useEffect, useState } from "react";
-import { AlertCircle, CheckCircle2, ExternalLink, Loader2, ShieldCheck, ShieldX } from "lucide-react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useSearchParams } from "react-router-dom";
+import {
+  AlertCircle,
+  Building2,
+  CheckCircle2,
+  ExternalLink,
+  Loader2,
+  Plus,
+  ShieldCheck,
+  ShieldX,
+  X,
+} from "lucide-react";
 import { StatusBadge } from "../../components/StatusBadge";
 import { ApiError, recruiterApi } from "../../lib/api";
 import type { RecruiterProfile } from "../../lib/types";
 
+interface RecruiterFormState {
+  fullName: string;
+  email: string;
+  password: string;
+  companyName: string;
+  designation: string;
+  companyWebsite: string;
+  phone: string;
+  approvalStatus: "APPROVED" | "PENDING";
+}
+
+const INITIAL_FORM: RecruiterFormState = {
+  fullName: "",
+  email: "",
+  password: "",
+  companyName: "",
+  designation: "",
+  companyWebsite: "",
+  phone: "",
+  approvalStatus: "APPROVED",
+};
+
 export function VerifyRecruiters() {
+  const [searchParams, setSearchParams] = useSearchParams();
   const [recruiters, setRecruiters] = useState<RecruiterProfile[]>([]);
   const [statusFilter, setStatusFilter] = useState("PENDING");
   const [loading, setLoading] = useState(true);
   const [actingId, setActingId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ type: "success" | "error"; text: string } | null>(null);
+
+  const [showAddModal, setShowAddModal] = useState(() => searchParams.get("add") === "1");
+  const [form, setForm] = useState<RecruiterFormState>(INITIAL_FORM);
+  const [creating, setCreating] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (searchParams.get("add") === "1") {
+      setShowAddModal(true);
+      const next = new URLSearchParams(searchParams);
+      next.delete("add");
+      setSearchParams(next, { replace: true });
+    }
+  }, [searchParams, setSearchParams]);
 
   const loadRecruiters = useCallback(async () => {
     setLoading(true);
@@ -49,13 +97,70 @@ export function VerifyRecruiters() {
     }
   };
 
+  const closeAddModal = () => {
+    if (creating) return;
+    setShowAddModal(false);
+    setFormError(null);
+  };
+
+  const handleCreateRecruiter = async (e: FormEvent) => {
+    e.preventDefault();
+    setFormError(null);
+    setFeedback(null);
+    setCreating(true);
+
+    try {
+      const res = await recruiterApi.create({
+        fullName: form.fullName.trim(),
+        email: form.email.trim(),
+        password: form.password,
+        companyName: form.companyName.trim(),
+        designation: form.designation.trim(),
+        companyWebsite: form.companyWebsite.trim(),
+        phone: form.phone.trim(),
+        approvalStatus: form.approvalStatus,
+      });
+
+      setShowAddModal(false);
+      setForm(INITIAL_FORM);
+      setFeedback({
+        type: "success",
+        text: `${res.message} (${res.recruiter.companyName} — ${res.recruiter.user?.fullName ?? ""})`,
+      });
+
+      const targetStatus = res.recruiter.approvalStatus;
+      if (statusFilter !== "" && statusFilter !== targetStatus) {
+        setStatusFilter(targetStatus);
+      } else {
+        await loadRecruiters();
+      }
+    } catch (err) {
+      setFormError(err instanceof ApiError ? err.message : "Failed to add recruiter");
+    } finally {
+      setCreating(false);
+    }
+  };
+
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight text-slate-900">Recruiter Approval Queue</h1>
-        <p className="mt-0.5 text-sm text-slate-600">
-          Approve verified company representatives so they can log in and submit campus drives.
-        </p>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900">Recruiters &amp; Approval Queue</h1>
+          <p className="mt-0.5 text-sm text-slate-600">
+            Add new company recruiters or approve registered representatives so they can log in and submit campus drives.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => {
+            setFormError(null);
+            setShowAddModal(true);
+          }}
+          className="inline-flex items-center gap-1.5 self-start rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-indigo-700"
+        >
+          <Plus className="h-4 w-4" />
+          Add Recruiter
+        </button>
       </div>
 
       {feedback && (
@@ -182,6 +287,201 @@ export function VerifyRecruiters() {
                 ))}
               </tbody>
             </table>
+          </div>
+        </div>
+      )}
+
+      {showAddModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs"
+          onClick={closeAddModal}
+        >
+          <div
+            className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 shadow-xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between border-b border-slate-100 pb-4">
+              <div>
+                <h2 className="text-lg font-bold text-slate-900">Add New Recruiter</h2>
+                <p className="mt-0.5 text-xs text-slate-500">
+                  Create a company recruiter login account directly from the TPO admin panel.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={closeAddModal}
+                disabled={creating}
+                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+                aria-label="Close modal"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            {formError && (
+              <div className="mt-4 flex items-start gap-2.5 rounded-xl border border-rose-200 bg-rose-50 p-3.5 text-sm text-rose-700">
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                <span>{formError}</span>
+              </div>
+            )}
+
+            <form onSubmit={handleCreateRecruiter} className="mt-5 space-y-4">
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <label htmlFor="add-rec-name" className="block text-xs font-semibold text-slate-700">
+                    Contact Person Full Name
+                  </label>
+                  <input
+                    id="add-rec-name"
+                    type="text"
+                    required
+                    minLength={2}
+                    maxLength={100}
+                    value={form.fullName}
+                    onChange={(e) => setForm((prev) => ({ ...prev, fullName: e.target.value }))}
+                    placeholder="e.g. Priya Kapoor"
+                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="add-rec-email" className="block text-xs font-semibold text-slate-700">
+                    Work Email Address
+                  </label>
+                  <input
+                    id="add-rec-email"
+                    type="email"
+                    required
+                    value={form.email}
+                    onChange={(e) => setForm((prev) => ({ ...prev, email: e.target.value }))}
+                    placeholder="e.g. hr@company.com"
+                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                  />
+                </div>
+              </div>
+
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <label htmlFor="add-rec-password" className="block text-xs font-semibold text-slate-700">
+                    Initial Password
+                  </label>
+                  <input
+                    id="add-rec-password"
+                    type="password"
+                    required
+                    minLength={6}
+                    maxLength={100}
+                    value={form.password}
+                    onChange={(e) => setForm((prev) => ({ ...prev, password: e.target.value }))}
+                    placeholder="Minimum 6 characters"
+                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="add-rec-status" className="block text-xs font-semibold text-slate-700">
+                    Initial Status
+                  </label>
+                  <select
+                    id="add-rec-status"
+                    value={form.approvalStatus}
+                    onChange={(e) =>
+                      setForm((prev) => ({
+                        ...prev,
+                        approvalStatus: e.target.value as "APPROVED" | "PENDING",
+                      }))
+                    }
+                    className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                  >
+                    <option value="APPROVED">Approved Immediately</option>
+                    <option value="PENDING">Pending Review</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <label htmlFor="add-rec-company" className="block text-xs font-semibold text-slate-700">
+                    Company Name
+                  </label>
+                  <input
+                    id="add-rec-company"
+                    type="text"
+                    required
+                    minLength={2}
+                    maxLength={120}
+                    value={form.companyName}
+                    onChange={(e) => setForm((prev) => ({ ...prev, companyName: e.target.value }))}
+                    placeholder="e.g. Tejas Networks"
+                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="add-rec-designation" className="block text-xs font-semibold text-slate-700">
+                    Designation
+                  </label>
+                  <input
+                    id="add-rec-designation"
+                    type="text"
+                    required
+                    minLength={2}
+                    maxLength={100}
+                    value={form.designation}
+                    onChange={(e) => setForm((prev) => ({ ...prev, designation: e.target.value }))}
+                    placeholder="e.g. Campus Hiring Lead"
+                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                  />
+                </div>
+              </div>
+
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <label htmlFor="add-rec-website" className="block text-xs font-semibold text-slate-700">
+                    Company Website <span className="font-normal text-slate-400">(optional)</span>
+                  </label>
+                  <input
+                    id="add-rec-website"
+                    type="text"
+                    maxLength={200}
+                    value={form.companyWebsite}
+                    onChange={(e) => setForm((prev) => ({ ...prev, companyWebsite: e.target.value }))}
+                    placeholder="https://company.com"
+                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="add-rec-phone" className="block text-xs font-semibold text-slate-700">
+                    Phone <span className="font-normal text-slate-400">(optional)</span>
+                  </label>
+                  <input
+                    id="add-rec-phone"
+                    type="text"
+                    maxLength={30}
+                    value={form.phone}
+                    onChange={(e) => setForm((prev) => ({ ...prev, phone: e.target.value }))}
+                    placeholder="+91 98765 43210"
+                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                  />
+                </div>
+              </div>
+
+              <div className="flex items-center justify-end gap-2.5 border-t border-slate-100 pt-4">
+                <button
+                  type="button"
+                  onClick={closeAddModal}
+                  disabled={creating}
+                  className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={creating}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-indigo-700 disabled:opacity-60"
+                >
+                  {creating ? <Loader2 className="h-4 w-4 animate-spin" /> : <Building2 className="h-4 w-4" />}
+                  {creating ? "Adding Recruiter..." : "Add Recruiter"}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

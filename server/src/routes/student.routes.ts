@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { Prisma } from "@prisma/client";
+import bcrypt from "bcryptjs";
 import { Router } from "express";
 import { z } from "zod";
 import { MITS_BRANCHES } from "../data/mitsGwaliorData";
@@ -56,6 +57,13 @@ const createProfileSchema = z.object({
 });
 
 const updateProfileSchema = createProfileSchema.partial();
+
+const adminCreateStudentSchema = createProfileSchema.extend({
+  fullName: z.string().trim().min(2, "Full name must be at least 2 characters").max(100),
+  email: z.string().trim().email("Please enter a valid email address").transform((v) => v.toLowerCase()),
+  password: z.string().min(6, "Password must be at least 6 characters").max(100),
+  verificationStatus: z.enum(["PENDING", "VERIFIED"]).default("VERIFIED"),
+});
 
 const verifyBodySchema = z
   .object({
@@ -286,6 +294,82 @@ router.get("/", authenticate, requireRole("TPO"), async (req, res, next) => {
 
     res.json({ students });
   } catch (err) {
+    next(err);
+  }
+});
+
+router.post("/", authenticate, requireRole("TPO"), async (req, res, next) => {
+  try {
+    const parsed = adminCreateStudentSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json(formatZodError(parsed.error));
+      return;
+    }
+
+    const {
+      fullName,
+      email,
+      password,
+      rollNumber,
+      branch,
+      graduationYear,
+      cgpa,
+      activeBacklogs,
+      skills,
+      verificationStatus,
+    } = parsed.data;
+
+    const [existingEmail, existingRoll] = await Promise.all([
+      prisma.user.findUnique({ where: { email } }),
+      prisma.studentProfile.findUnique({ where: { rollNumber } }),
+    ]);
+
+    if (existingEmail) {
+      res.status(409).json({ error: "An account with this email already exists" });
+      return;
+    }
+    if (existingRoll) {
+      res.status(409).json({ error: "A student with this roll number is already registered" });
+      return;
+    }
+
+    const passwordHash = await bcrypt.hash(password, 10);
+    const createdUser = await prisma.user.create({
+      data: {
+        fullName,
+        email,
+        passwordHash,
+        role: "STUDENT",
+        studentProfile: {
+          create: {
+            rollNumber,
+            branch,
+            graduationYear,
+            cgpa,
+            activeBacklogs,
+            skills,
+            verificationStatus,
+          },
+        },
+      },
+      include: {
+        studentProfile: {
+          include: {
+            user: { select: safeUserSelect },
+          },
+        },
+      },
+    });
+
+    res.status(201).json({
+      message: "Student added successfully",
+      student: createdUser.studentProfile,
+    });
+  } catch (err) {
+    if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
+      res.status(409).json({ error: "A student with this email or roll number already exists" });
+      return;
+    }
     next(err);
   }
 });

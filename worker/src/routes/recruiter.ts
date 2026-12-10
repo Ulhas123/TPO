@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { z } from "zod";
 import { mapRecruiterProfile, mapSafeUser } from "../db/mappers";
+import { hashPassword } from "../lib/crypto";
 import { authenticate, requireRole } from "../middleware/auth";
 import type { HonoAppEnv, RecruiterProfileRow, UserRow } from "../types";
 
@@ -13,6 +14,13 @@ const updateRecruiterSchema = z.object({
   designation: z.string().trim().min(2, "Designation must be at least 2 characters").max(100),
   companyWebsite: z.string().trim().max(200).optional().default(""),
   phone: z.string().trim().max(30).optional().default(""),
+});
+
+const adminCreateRecruiterSchema = updateRecruiterSchema.extend({
+  fullName: z.string().trim().min(2, "Full name must be at least 2 characters").max(100),
+  email: z.string().trim().email("Please enter a valid email address").transform((v) => v.toLowerCase()),
+  password: z.string().min(6, "Password must be at least 6 characters").max(100),
+  approvalStatus: z.enum(["PENDING", "APPROVED"]).default("APPROVED"),
 });
 
 const approveBodySchema = z
@@ -154,6 +162,55 @@ recruiterRoutes.get("/", authenticate, requireRole("TPO"), async (c) => {
   }));
 
   return c.json({ recruiters });
+});
+
+recruiterRoutes.post("/", authenticate, requireRole("TPO"), async (c) => {
+  const rawBody = await c.req.json().catch(() => null);
+  const parsed = adminCreateRecruiterSchema.safeParse(rawBody);
+  if (!parsed.success) {
+    const firstError = parsed.error.issues[0]?.message ?? "Invalid recruiter data";
+    return c.json({ error: firstError, details: parsed.error.flatten().fieldErrors }, 400);
+  }
+
+  const db = c.env.DB;
+  const { fullName, email, password, companyName, designation, companyWebsite, phone, approvalStatus } = parsed.data;
+
+  const existingEmail = await db.prepare("SELECT id FROM users WHERE email = ?").bind(email).first<{ id: string }>();
+  if (existingEmail) {
+    return c.json({ error: "An account with this email already exists" }, 409);
+  }
+
+  const userId = crypto.randomUUID();
+  const recruiterId = crypto.randomUUID();
+  const nowIso = new Date().toISOString();
+  const passwordHash = await hashPassword(password);
+
+  await db.batch([
+    db
+      .prepare("INSERT INTO users (id, email, password_hash, full_name, role, created_at) VALUES (?, ?, ?, ?, ?, ?)")
+      .bind(userId, email, passwordHash, fullName, "RECRUITER", nowIso),
+    db
+      .prepare(
+        "INSERT INTO recruiter_profiles (id, user_id, company_name, designation, company_website, phone, approval_status, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
+      )
+      .bind(recruiterId, userId, companyName, designation, companyWebsite, phone, approvalStatus, nowIso),
+  ]);
+
+  const created = await db
+    .prepare("SELECT * FROM recruiter_profiles WHERE id = ?")
+    .bind(recruiterId)
+    .first<RecruiterProfileRow>();
+
+  return c.json(
+    {
+      message: "Recruiter added successfully",
+      recruiter: {
+        ...(await loadRecruiterWithUser(db, created!)),
+        _count: { drives: 0 },
+      },
+    },
+    201
+  );
 });
 
 recruiterRoutes.patch("/:id/approve", authenticate, requireRole("TPO"), async (c) => {

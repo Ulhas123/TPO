@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { z } from "zod";
 import { MITS_BRANCHES } from "../data/mitsGwaliorData";
 import { mapSafeUser, mapStudentProfile } from "../db/mappers";
+import { hashPassword } from "../lib/crypto";
 import { authenticate, requireRole } from "../middleware/auth";
 import type { HonoAppEnv, StudentProfileRow, UserRow } from "../types";
 
@@ -47,6 +48,13 @@ const createProfileSchema = z.object({
 });
 
 const updateProfileSchema = createProfileSchema.partial();
+
+const adminCreateStudentSchema = createProfileSchema.extend({
+  fullName: z.string().trim().min(2, "Full name must be at least 2 characters").max(100),
+  email: z.string().trim().email("Please enter a valid email address").transform((v) => v.toLowerCase()),
+  password: z.string().min(6, "Password must be at least 6 characters").max(100),
+  verificationStatus: z.enum(["PENDING", "VERIFIED"]).default("VERIFIED"),
+});
 
 const verifyBodySchema = z
   .object({
@@ -381,6 +389,77 @@ studentRoutes.get("/", authenticate, requireRole("TPO"), async (c) => {
   }));
 
   return c.json({ students });
+});
+
+studentRoutes.post("/", authenticate, requireRole("TPO"), async (c) => {
+  const rawBody = await c.req.json().catch(() => null);
+  const parsed = adminCreateStudentSchema.safeParse(rawBody);
+  if (!parsed.success) {
+    return c.json(formatZodError(parsed.error), 400);
+  }
+
+  const db = c.env.DB;
+  const {
+    fullName,
+    email,
+    password,
+    rollNumber,
+    branch,
+    graduationYear,
+    cgpa,
+    activeBacklogs,
+    skills,
+    verificationStatus,
+  } = parsed.data;
+
+  const [existingEmail, existingRoll] = await Promise.all([
+    db.prepare("SELECT id FROM users WHERE email = ?").bind(email).first<{ id: string }>(),
+    db.prepare("SELECT id FROM student_profiles WHERE roll_number = ?").bind(rollNumber).first<{ id: string }>(),
+  ]);
+
+  if (existingEmail) {
+    return c.json({ error: "An account with this email already exists" }, 409);
+  }
+  if (existingRoll) {
+    return c.json({ error: "A student with this roll number is already registered" }, 409);
+  }
+
+  const userId = crypto.randomUUID();
+  const profileId = crypto.randomUUID();
+  const nowIso = new Date().toISOString();
+  const passwordHash = await hashPassword(password);
+
+  await db.batch([
+    db
+      .prepare("INSERT INTO users (id, email, password_hash, full_name, role, created_at) VALUES (?, ?, ?, ?, ?, ?)")
+      .bind(userId, email, passwordHash, fullName, "STUDENT", nowIso),
+    db
+      .prepare(
+        "INSERT INTO student_profiles (id, user_id, roll_number, branch, graduation_year, cgpa, active_backlogs, skills, resume_url, verification_status, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+      )
+      .bind(
+        profileId,
+        userId,
+        rollNumber,
+        branch,
+        graduationYear,
+        cgpa,
+        activeBacklogs,
+        skills,
+        null,
+        verificationStatus,
+        nowIso
+      ),
+  ]);
+
+  const created = await db.prepare("SELECT * FROM student_profiles WHERE id = ?").bind(profileId).first<StudentProfileRow>();
+  return c.json(
+    {
+      message: "Student added successfully",
+      student: await loadStudentWithUser(db, created!),
+    },
+    201
+  );
 });
 
 studentRoutes.patch("/:id/verify", authenticate, requireRole("TPO"), async (c) => {

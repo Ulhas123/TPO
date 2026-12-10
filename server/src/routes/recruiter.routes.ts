@@ -1,4 +1,5 @@
 import type { Prisma } from "@prisma/client";
+import bcrypt from "bcryptjs";
 import { Router } from "express";
 import { z } from "zod";
 import { prisma } from "../db";
@@ -21,6 +22,13 @@ const updateRecruiterSchema = z.object({
   designation: z.string().trim().min(2, "Designation must be at least 2 characters").max(100),
   companyWebsite: z.string().trim().max(200).optional().default(""),
   phone: z.string().trim().max(30).optional().default(""),
+});
+
+const adminCreateRecruiterSchema = updateRecruiterSchema.extend({
+  fullName: z.string().trim().min(2, "Full name must be at least 2 characters").max(100),
+  email: z.string().trim().email("Please enter a valid email address").transform((v) => v.toLowerCase()),
+  password: z.string().min(6, "Password must be at least 6 characters").max(100),
+  approvalStatus: z.enum(["PENDING", "APPROVED"]).default("APPROVED"),
 });
 
 const approveBodySchema = z
@@ -119,6 +127,59 @@ router.get("/", authenticate, requireRole("TPO"), async (req, res, next) => {
     });
 
     res.json({ recruiters });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post("/", authenticate, requireRole("TPO"), async (req, res, next) => {
+  try {
+    const parsed = adminCreateRecruiterSchema.safeParse(req.body);
+    if (!parsed.success) {
+      const firstError = parsed.error.issues[0]?.message ?? "Invalid recruiter data";
+      res.status(400).json({ error: firstError, details: parsed.error.flatten().fieldErrors });
+      return;
+    }
+
+    const { fullName, email, password, companyName, designation, companyWebsite, phone, approvalStatus } = parsed.data;
+
+    const existingEmail = await prisma.user.findUnique({ where: { email } });
+    if (existingEmail) {
+      res.status(409).json({ error: "An account with this email already exists" });
+      return;
+    }
+
+    const passwordHash = await bcrypt.hash(password, 10);
+    const createdUser = await prisma.user.create({
+      data: {
+        fullName,
+        email,
+        passwordHash,
+        role: "RECRUITER",
+        recruiterProfile: {
+          create: {
+            companyName,
+            designation,
+            companyWebsite,
+            phone,
+            approvalStatus,
+          },
+        },
+      },
+      include: {
+        recruiterProfile: {
+          include: {
+            user: { select: safeUserSelect },
+            _count: { select: { drives: true } },
+          },
+        },
+      },
+    });
+
+    res.status(201).json({
+      message: "Recruiter added successfully",
+      recruiter: createdUser.recruiterProfile,
+    });
   } catch (err) {
     next(err);
   }

@@ -1,10 +1,47 @@
-import { useCallback, useEffect, useState } from "react";
-import { AlertCircle, CheckCircle2, ExternalLink, Loader2, ShieldCheck, ShieldX } from "lucide-react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useSearchParams } from "react-router-dom";
+import {
+  AlertCircle,
+  CheckCircle2,
+  ExternalLink,
+  Loader2,
+  ShieldCheck,
+  ShieldX,
+  UserPlus,
+  X,
+} from "lucide-react";
 import { StatusBadge } from "../../components/StatusBadge";
 import { ApiError, collegeApi, resolveAssetUrl, studentApi } from "../../lib/api";
 import { MITS_BRANCHES_FALLBACK, type MitsBranch, type StudentProfile } from "../../lib/types";
 
+interface StudentFormState {
+  fullName: string;
+  email: string;
+  password: string;
+  rollNumber: string;
+  branch: string;
+  graduationYear: string;
+  cgpa: string;
+  activeBacklogs: string;
+  skills: string;
+  verificationStatus: "VERIFIED" | "PENDING";
+}
+
+const INITIAL_FORM: StudentFormState = {
+  fullName: "",
+  email: "",
+  password: "",
+  rollNumber: "",
+  branch: "CSE",
+  graduationYear: "2027",
+  cgpa: "",
+  activeBacklogs: "0",
+  skills: "",
+  verificationStatus: "VERIFIED",
+};
+
 export function VerifyStudents() {
+  const [searchParams, setSearchParams] = useSearchParams();
   const [students, setStudents] = useState<StudentProfile[]>([]);
   const [branches, setBranches] = useState<MitsBranch[]>(MITS_BRANCHES_FALLBACK);
   const [statusFilter, setStatusFilter] = useState("PENDING");
@@ -12,6 +49,20 @@ export function VerifyStudents() {
   const [loading, setLoading] = useState(true);
   const [actingId, setActingId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ type: "success" | "error"; text: string } | null>(null);
+
+  const [showAddModal, setShowAddModal] = useState(() => searchParams.get("add") === "1");
+  const [form, setForm] = useState<StudentFormState>(INITIAL_FORM);
+  const [creating, setCreating] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (searchParams.get("add") === "1") {
+      setShowAddModal(true);
+      const next = new URLSearchParams(searchParams);
+      next.delete("add");
+      setSearchParams(next, { replace: true });
+    }
+  }, [searchParams, setSearchParams]);
 
   useEffect(() => {
     collegeApi
@@ -61,13 +112,75 @@ export function VerifyStudents() {
     }
   };
 
+  const closeAddModal = () => {
+    if (creating) return;
+    setShowAddModal(false);
+    setFormError(null);
+  };
+
+  const handleCreateStudent = async (e: FormEvent) => {
+    e.preventDefault();
+    setFormError(null);
+    setFeedback(null);
+    setCreating(true);
+
+    try {
+      const res = await studentApi.create({
+        fullName: form.fullName.trim(),
+        email: form.email.trim(),
+        password: form.password,
+        rollNumber: form.rollNumber.trim().toUpperCase(),
+        branch: form.branch,
+        graduationYear: Number(form.graduationYear),
+        cgpa: Number(form.cgpa),
+        activeBacklogs: Number(form.activeBacklogs),
+        skills: form.skills.trim(),
+        verificationStatus: form.verificationStatus,
+      });
+
+      setShowAddModal(false);
+      setForm(INITIAL_FORM);
+      setFeedback({
+        type: "success",
+        text: `${res.message} (${res.student.user?.fullName ?? res.student.rollNumber})`,
+      });
+
+      const targetStatus = res.student.verificationStatus;
+      if (branchFilter && branchFilter !== res.student.branch) {
+        setBranchFilter("");
+      }
+      if (statusFilter !== "" && statusFilter !== targetStatus) {
+        setStatusFilter(targetStatus);
+      } else {
+        await loadStudents();
+      }
+    } catch (err) {
+      setFormError(err instanceof ApiError ? err.message : "Failed to add student");
+    } finally {
+      setCreating(false);
+    }
+  };
+
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight text-slate-900">Student Verification Queue</h1>
-        <p className="mt-0.5 text-sm text-slate-600">
-          Review student roll numbers, CGPA, and backlogs before unlocking drive applications.
-        </p>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900">Students &amp; Verification Queue</h1>
+          <p className="mt-0.5 text-sm text-slate-600">
+            Add new student accounts or review roll numbers, CGPA, and backlogs before unlocking drive applications.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => {
+            setFormError(null);
+            setShowAddModal(true);
+          }}
+          className="inline-flex items-center gap-1.5 self-start rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-indigo-700"
+        >
+          <UserPlus className="h-4 w-4" />
+          Add Student
+        </button>
       </div>
 
       {feedback && (
@@ -214,6 +327,236 @@ export function VerifyStudents() {
                 })}
               </tbody>
             </table>
+          </div>
+        </div>
+      )}
+
+      {showAddModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs"
+          onClick={closeAddModal}
+        >
+          <div
+            className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 shadow-xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between border-b border-slate-100 pb-4">
+              <div>
+                <h2 className="text-lg font-bold text-slate-900">Add New Student</h2>
+                <p className="mt-0.5 text-xs text-slate-500">
+                  Create a student login account and academic profile directly from the TPO admin panel.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={closeAddModal}
+                disabled={creating}
+                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+                aria-label="Close modal"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            {formError && (
+              <div className="mt-4 flex items-start gap-2.5 rounded-xl border border-rose-200 bg-rose-50 p-3.5 text-sm text-rose-700">
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                <span>{formError}</span>
+              </div>
+            )}
+
+            <form onSubmit={handleCreateStudent} className="mt-5 space-y-4">
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <label htmlFor="add-stu-name" className="block text-xs font-semibold text-slate-700">
+                    Full Name
+                  </label>
+                  <input
+                    id="add-stu-name"
+                    type="text"
+                    required
+                    minLength={2}
+                    maxLength={100}
+                    value={form.fullName}
+                    onChange={(e) => setForm((prev) => ({ ...prev, fullName: e.target.value }))}
+                    placeholder="e.g. Aarav Sharma"
+                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="add-stu-email" className="block text-xs font-semibold text-slate-700">
+                    Email Address
+                  </label>
+                  <input
+                    id="add-stu-email"
+                    type="email"
+                    required
+                    value={form.email}
+                    onChange={(e) => setForm((prev) => ({ ...prev, email: e.target.value }))}
+                    placeholder="e.g. 23cs1001@mitsgwl.ac.in"
+                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                  />
+                </div>
+              </div>
+
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <label htmlFor="add-stu-password" className="block text-xs font-semibold text-slate-700">
+                    Initial Password
+                  </label>
+                  <input
+                    id="add-stu-password"
+                    type="password"
+                    required
+                    minLength={6}
+                    maxLength={100}
+                    value={form.password}
+                    onChange={(e) => setForm((prev) => ({ ...prev, password: e.target.value }))}
+                    placeholder="Minimum 6 characters"
+                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="add-stu-roll" className="block text-xs font-semibold text-slate-700">
+                    Roll Number
+                  </label>
+                  <input
+                    id="add-stu-roll"
+                    type="text"
+                    required
+                    minLength={3}
+                    maxLength={30}
+                    value={form.rollNumber}
+                    onChange={(e) => setForm((prev) => ({ ...prev, rollNumber: e.target.value.toUpperCase() }))}
+                    placeholder="e.g. 0901CS231001"
+                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-sm uppercase focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                  />
+                </div>
+              </div>
+
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <label htmlFor="add-stu-branch" className="block text-xs font-semibold text-slate-700">
+                    Branch
+                  </label>
+                  <select
+                    id="add-stu-branch"
+                    value={form.branch}
+                    onChange={(e) => setForm((prev) => ({ ...prev, branch: e.target.value }))}
+                    className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                  >
+                    {branches.map((b) => (
+                      <option key={b.code} value={b.code}>
+                        {b.code} — {b.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label htmlFor="add-stu-grad" className="block text-xs font-semibold text-slate-700">
+                    Graduation Year
+                  </label>
+                  <input
+                    id="add-stu-grad"
+                    type="number"
+                    required
+                    min={2020}
+                    max={2035}
+                    value={form.graduationYear}
+                    onChange={(e) => setForm((prev) => ({ ...prev, graduationYear: e.target.value }))}
+                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                  />
+                </div>
+              </div>
+
+              <div className="grid gap-4 sm:grid-cols-3">
+                <div>
+                  <label htmlFor="add-stu-cgpa" className="block text-xs font-semibold text-slate-700">
+                    CGPA (0 - 10)
+                  </label>
+                  <input
+                    id="add-stu-cgpa"
+                    type="number"
+                    required
+                    step="0.01"
+                    min={0}
+                    max={10}
+                    value={form.cgpa}
+                    onChange={(e) => setForm((prev) => ({ ...prev, cgpa: e.target.value }))}
+                    placeholder="e.g. 8.45"
+                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="add-stu-backlogs" className="block text-xs font-semibold text-slate-700">
+                    Active Backlogs
+                  </label>
+                  <input
+                    id="add-stu-backlogs"
+                    type="number"
+                    required
+                    min={0}
+                    max={50}
+                    value={form.activeBacklogs}
+                    onChange={(e) => setForm((prev) => ({ ...prev, activeBacklogs: e.target.value }))}
+                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="add-stu-status" className="block text-xs font-semibold text-slate-700">
+                    Initial Status
+                  </label>
+                  <select
+                    id="add-stu-status"
+                    value={form.verificationStatus}
+                    onChange={(e) =>
+                      setForm((prev) => ({
+                        ...prev,
+                        verificationStatus: e.target.value as "VERIFIED" | "PENDING",
+                      }))
+                    }
+                    className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                  >
+                    <option value="VERIFIED">Verified Immediately</option>
+                    <option value="PENDING">Pending Review</option>
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label htmlFor="add-stu-skills" className="block text-xs font-semibold text-slate-700">
+                  Skills <span className="font-normal text-slate-400">(optional)</span>
+                </label>
+                <input
+                  id="add-stu-skills"
+                  type="text"
+                  maxLength={500}
+                  value={form.skills}
+                  onChange={(e) => setForm((prev) => ({ ...prev, skills: e.target.value }))}
+                  placeholder="e.g. C++, Python, React, SQL"
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-2.5 border-t border-slate-100 pt-4">
+                <button
+                  type="button"
+                  onClick={closeAddModal}
+                  disabled={creating}
+                  className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={creating}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-indigo-700 disabled:opacity-60"
+                >
+                  {creating ? <Loader2 className="h-4 w-4 animate-spin" /> : <UserPlus className="h-4 w-4" />}
+                  {creating ? "Adding Student..." : "Add Student"}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

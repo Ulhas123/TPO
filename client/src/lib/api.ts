@@ -153,6 +153,24 @@ export const studentApi = {
       body: JSON.stringify({ status }),
     });
   },
+
+  create(payload: {
+    fullName: string;
+    email: string;
+    password: string;
+    rollNumber: string;
+    branch: string;
+    graduationYear: number;
+    cgpa: number;
+    activeBacklogs: number;
+    skills?: string;
+    verificationStatus?: "PENDING" | "VERIFIED";
+  }) {
+    return request<{ message: string; student: StudentProfile }>("/api/students", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  },
 };
 
 export const recruiterApi = {
@@ -183,6 +201,22 @@ export const recruiterApi = {
     return request<{ message: string; recruiter: RecruiterProfile }>(`/api/recruiters/${id}/approve`, {
       method: "PATCH",
       body: JSON.stringify({ status }),
+    });
+  },
+
+  create(payload: {
+    fullName: string;
+    email: string;
+    password: string;
+    companyName: string;
+    designation: string;
+    companyWebsite?: string;
+    phone?: string;
+    approvalStatus?: "PENDING" | "APPROVED";
+  }) {
+    return request<{ message: string; recruiter: RecruiterProfile }>("/api/recruiters", {
+      method: "POST",
+      body: JSON.stringify(payload),
     });
   },
 };

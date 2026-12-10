@@ -12,6 +12,7 @@ import {
   Loader2,
   Megaphone,
   UserCheck,
+  UserPlus,
   Users,
 } from "lucide-react";
 import { ApiError, tpoApi } from "../../lib/api";
@@ -93,13 +94,29 @@ export function TpoDashboard() {
             Overview of MITS-DU student verification, recruiter approvals, active drives, and placements.
           </p>
         </div>
-        <Link
-          to="/tpo/drives"
-          className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-indigo-700"
-        >
-          Manage &amp; Approve Drives
-          <ArrowRight className="h-4 w-4" />
-        </Link>
+        <div className="flex flex-wrap items-center gap-2">
+          <Link
+            to="/tpo/students?add=1"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-semibold text-slate-700 shadow-sm hover:bg-slate-50"
+          >
+            <UserPlus className="h-4 w-4 text-indigo-600" />
+            Add Student
+          </Link>
+          <Link
+            to="/tpo/recruiters?add=1"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-semibold text-slate-700 shadow-sm hover:bg-slate-50"
+          >
+            <Building2 className="h-4 w-4 text-indigo-600" />
+            Add Recruiter
+          </Link>
+          <Link
+            to="/tpo/drives"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-indigo-700"
+          >
+            Manage &amp; Approve Drives
+            <ArrowRight className="h-4 w-4" />
+          </Link>
+        </div>
       </div>
 
       {feedback && (

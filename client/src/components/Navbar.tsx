@@ -45,7 +45,7 @@ export function Navbar() {
           ]
         : [
             { to: "/tpo", label: "Dashboard", icon: LayoutDashboard, end: true },
-            { to: "/tpo/students", label: "Verify Students", icon: UserCheck },
+            { to: "/tpo/students", label: "Students", icon: UserCheck },
             { to: "/tpo/recruiters", label: "Recruiters", icon: Building2 },
             { to: "/tpo/drives", label: "Manage Drives", icon: ClipboardCheck },
           ];
