@@ -1,9 +1,33 @@
 export type UserRole = "STUDENT" | "RECRUITER" | "TPO";
 
+export interface CollegeBranch {
+  code: string;
+  enrollmentCode?: string;
+  name: string;
+  domain: string;
+}
+
+export interface CollegeSummary {
+  id: string;
+  slug: string;
+  name: string;
+  shortName: string;
+  city: string;
+  accreditation: string;
+  website: string;
+  tpoEmail: string;
+  studentEmailDomain: string;
+  enrollmentExample: string;
+  branches: CollegeBranch[];
+  createdAt: string;
+}
+
 export interface AuthUser {
   userId: string;
   email: string;
   role: UserRole;
+  collegeId: string;
+  collegeSlug: string;
 }
 
 export interface EnvBindings {
@@ -22,8 +46,25 @@ export interface HonoAppEnv {
   Variables: AppVariables;
 }
 
+export interface CollegeRow {
+  id: string;
+  slug: string;
+  name: string;
+  short_name: string;
+  city: string;
+  accreditation: string;
+  website: string;
+  tpo_email: string;
+  student_email_domain: string;
+  enrollment_example: string;
+  branches_json: string;
+  details_json: string | null;
+  created_at: string;
+}
+
 export interface UserRow {
   id: string;
+  college_id: string;
   email: string;
   password_hash: string;
   full_name: string;
@@ -33,6 +74,7 @@ export interface UserRow {
 
 export interface StudentProfileRow {
   id: string;
+  college_id: string;
   user_id: string;
   roll_number: string;
   branch: string;
@@ -47,6 +89,7 @@ export interface StudentProfileRow {
 
 export interface RecruiterProfileRow {
   id: string;
+  college_id: string;
   user_id: string;
   company_name: string;
   designation: string;
@@ -58,6 +101,7 @@ export interface RecruiterProfileRow {
 
 export interface DriveRow {
   id: string;
+  college_id: string;
   posted_by_recruiter_id: string | null;
   company_name: string;
   role_title: string;
@@ -86,6 +130,7 @@ export interface ApplicationRow {
 
 export interface AnnouncementRow {
   id: string;
+  college_id: string;
   title: string;
   message: string;
   created_at: string;

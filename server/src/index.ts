@@ -35,7 +35,7 @@ app.use(express.json());
 app.use("/uploads", express.static(path.resolve(__dirname, "../uploads")));
 
 app.get("/api/health", (_req, res) => {
-  res.json({ status: "ok" });
+  res.json({ status: "ok", mode: "multi-college-saas" });
 });
 
 app.use("/api/auth", authRoutes);
@@ -44,6 +44,7 @@ app.use("/api/recruiters", recruiterRoutes);
 app.use("/api/drives", driveRoutes);
 app.use("/api/applications", applicationRoutes);
 app.use("/api/tpo", tpoRoutes);
+app.use("/api/colleges", collegeRoutes);
 app.use("/api/college", collegeRoutes);
 
 app.use("/api", (_req, res) => {

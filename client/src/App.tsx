@@ -4,19 +4,20 @@ import { Navbar } from "./components/Navbar";
 import { AuthProvider, getHomePathForRole, useAuth } from "./lib/auth";
 import type { UserRole } from "./lib/types";
 import { LoginPage } from "./pages/LoginPage";
+import { RegisterCollegePage } from "./pages/RegisterCollegePage";
 import { RegisterPage } from "./pages/RegisterPage";
-import { StudentDashboard } from "./pages/student/StudentDashboard";
-import { StudentProfilePage } from "./pages/student/StudentProfile";
-import { DrivesPage } from "./pages/student/DrivesPage";
-import { MyApplications } from "./pages/student/MyApplications";
+import { RecruiterApplicants } from "./pages/recruiter/RecruiterApplicants";
 import { RecruiterDashboard } from "./pages/recruiter/RecruiterDashboard";
 import { PostDrive } from "./pages/recruiter/PostDrive";
-import { RecruiterApplicants } from "./pages/recruiter/RecruiterApplicants";
-import { TpoDashboard } from "./pages/tpo/TpoDashboard";
-import { VerifyStudents } from "./pages/tpo/VerifyStudents";
-import { VerifyRecruiters } from "./pages/tpo/VerifyRecruiters";
-import { ManageDrives } from "./pages/tpo/ManageDrives";
+import { DrivesPage } from "./pages/student/DrivesPage";
+import { MyApplications } from "./pages/student/MyApplications";
+import { StudentDashboard } from "./pages/student/StudentDashboard";
+import { StudentProfilePage } from "./pages/student/StudentProfile";
 import { DriveApplicants } from "./pages/tpo/DriveApplicants";
+import { ManageDrives } from "./pages/tpo/ManageDrives";
+import { TpoDashboard } from "./pages/tpo/TpoDashboard";
+import { VerifyRecruiters } from "./pages/tpo/VerifyRecruiters";
+import { VerifyStudents } from "./pages/tpo/VerifyStudents";
 
 function FullScreenLoader() {
   return (
@@ -69,6 +70,10 @@ export function App() {
           <Route element={<PublicOnlyRoute />}>
             <Route path="/login" element={<LoginPage />} />
             <Route path="/register" element={<RegisterPage />} />
+            <Route path="/register-college" element={<RegisterCollegePage />} />
+            <Route path="/c/:collegeSlug" element={<LoginPage />} />
+            <Route path="/c/:collegeSlug/login" element={<LoginPage />} />
+            <Route path="/c/:collegeSlug/register" element={<RegisterPage />} />
           </Route>
 
           <Route path="/student" element={<RoleProtectedLayout allowedRoles={["STUDENT"]} />}>

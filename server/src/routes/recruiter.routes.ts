@@ -11,6 +11,7 @@ const APPROVAL_STATUSES = ["PENDING", "APPROVED", "REJECTED"] as const;
 
 const safeUserSelect = {
   id: true,
+  collegeId: true,
   email: true,
   fullName: true,
   role: true,
@@ -43,8 +44,8 @@ const approveBodySchema = z
 
 router.get("/profile", authenticate, requireRole("RECRUITER"), async (req, res, next) => {
   try {
-    const profile = await prisma.recruiterProfile.findUnique({
-      where: { userId: req.user!.userId },
+    const profile = await prisma.recruiterProfile.findFirst({
+      where: { userId: req.user!.userId, collegeId: req.user!.collegeId },
       include: { user: { select: safeUserSelect } },
     });
 
@@ -66,8 +67,8 @@ router.get("/profile", authenticate, requireRole("RECRUITER"), async (req, res, 
 
 router.put("/profile", authenticate, requireRole("RECRUITER"), async (req, res, next) => {
   try {
-    const existing = await prisma.recruiterProfile.findUnique({
-      where: { userId: req.user!.userId },
+    const existing = await prisma.recruiterProfile.findFirst({
+      where: { userId: req.user!.userId, collegeId: req.user!.collegeId },
     });
 
     if (!existing) {
@@ -112,7 +113,7 @@ router.get("/", authenticate, requireRole("TPO"), async (req, res, next) => {
       return;
     }
 
-    const where: Prisma.RecruiterProfileWhereInput = {};
+    const where: Prisma.RecruiterProfileWhereInput = { collegeId: req.user!.collegeId };
     if (rawStatus) {
       where.approvalStatus = rawStatus;
     }
@@ -134,6 +135,7 @@ router.get("/", authenticate, requireRole("TPO"), async (req, res, next) => {
 
 router.post("/", authenticate, requireRole("TPO"), async (req, res, next) => {
   try {
+    const user = req.user!;
     const parsed = adminCreateRecruiterSchema.safeParse(req.body);
     if (!parsed.success) {
       const firstError = parsed.error.issues[0]?.message ?? "Invalid recruiter data";
@@ -143,21 +145,25 @@ router.post("/", authenticate, requireRole("TPO"), async (req, res, next) => {
 
     const { fullName, email, password, companyName, designation, companyWebsite, phone, approvalStatus } = parsed.data;
 
-    const existingEmail = await prisma.user.findUnique({ where: { email } });
+    const existingEmail = await prisma.user.findUnique({
+      where: { collegeId_email: { collegeId: user.collegeId, email } },
+    });
     if (existingEmail) {
-      res.status(409).json({ error: "An account with this email already exists" });
+      res.status(409).json({ error: "An account with this email already exists in your college" });
       return;
     }
 
     const passwordHash = await bcrypt.hash(password, 10);
     const createdUser = await prisma.user.create({
       data: {
+        collegeId: user.collegeId,
         fullName,
         email,
         passwordHash,
         role: "RECRUITER",
         recruiterProfile: {
           create: {
+            collegeId: user.collegeId,
             companyName,
             designation,
             companyWebsite,
@@ -193,8 +199,8 @@ router.patch("/:id/approve", authenticate, requireRole("TPO"), async (req, res, 
       return;
     }
 
-    const existing = await prisma.recruiterProfile.findUnique({
-      where: { id: req.params.id },
+    const existing = await prisma.recruiterProfile.findFirst({
+      where: { id: req.params.id, collegeId: req.user!.collegeId },
     });
 
     if (!existing) {

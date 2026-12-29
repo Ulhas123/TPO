@@ -1,25 +1,23 @@
 import { Hono } from "hono";
 import { z } from "zod";
-import { MITS_BRANCHES } from "../data/mitsGwaliorData";
 import { mapSafeUser, mapStudentProfile } from "../db/mappers";
+import { getCollegeBranches } from "../lib/collegeRepo";
 import { hashPassword } from "../lib/crypto";
 import { authenticate, requireRole } from "../middleware/auth";
 import type { HonoAppEnv, StudentProfileRow, UserRow } from "../types";
 
 const studentRoutes = new Hono<HonoAppEnv>();
 
-const VALID_BRANCHES = new Set(MITS_BRANCHES.map((b) => b.code));
 const VERIFICATION_STATUSES = ["PENDING", "VERIFIED", "REJECTED"] as const;
 const MAX_RESUME_SIZE_BYTES = 5 * 1024 * 1024; // 5 MB
-const CHUNK_SIZE_BYTES = 384 * 1024; // 384 KB (divisible by 3 for clean base64)
+const CHUNK_SIZE_BYTES = 384 * 1024; // 384 KB
 
-const branchSchema = z
+const branchCodeSchema = z
   .string()
   .trim()
-  .transform((v) => v.toUpperCase())
-  .refine((v) => VALID_BRANCHES.has(v), {
-    message: `Branch must be one of: ${Array.from(VALID_BRANCHES).join(", ")}`,
-  });
+  .min(1, "Branch is required")
+  .max(20)
+  .transform((v) => v.toUpperCase());
 
 const createProfileSchema = z.object({
   rollNumber: z
@@ -28,7 +26,7 @@ const createProfileSchema = z.object({
     .min(3, "Roll number must be at least 3 characters")
     .max(30, "Roll number must not exceed 30 characters")
     .transform((v) => v.toUpperCase()),
-  branch: branchSchema,
+  branch: branchCodeSchema,
   graduationYear: z.coerce
     .number()
     .int("Graduation year must be a whole number")
@@ -83,11 +81,20 @@ function bytesToBase64(bytes: Uint8Array): string {
   return btoa(binary);
 }
 
+async function validateBranchForCollege(db: D1Database, collegeId: string, branchCode: string): Promise<string | null> {
+  const branches = await getCollegeBranches(db, collegeId);
+  const valid = new Set(branches.map((b) => b.code.toUpperCase()));
+  if (!valid.has(branchCode.toUpperCase())) {
+    return `Branch must be one of: ${Array.from(valid).join(", ")}`;
+  }
+  return null;
+}
+
 async function loadStudentWithUser(db: D1Database, studentRow: StudentProfileRow) {
   const userRow = await db
-    .prepare("SELECT id, email, full_name, role, created_at FROM users WHERE id = ?")
+    .prepare("SELECT id, college_id, email, full_name, role, created_at FROM users WHERE id = ?")
     .bind(studentRow.user_id)
-    .first<Pick<UserRow, "id" | "email" | "full_name" | "role" | "created_at">>();
+    .first<Pick<UserRow, "id" | "college_id" | "email" | "full_name" | "role" | "created_at">>();
 
   return {
     ...mapStudentProfile(studentRow),
@@ -98,8 +105,8 @@ async function loadStudentWithUser(db: D1Database, studentRow: StudentProfileRow
 studentRoutes.get("/profile", authenticate, requireRole("STUDENT"), async (c) => {
   const user = c.get("user")!;
   const row = await c.env.DB
-    .prepare("SELECT * FROM student_profiles WHERE user_id = ?")
-    .bind(user.userId)
+    .prepare("SELECT * FROM student_profiles WHERE user_id = ? AND college_id = ?")
+    .bind(user.userId, user.collegeId)
     .first<StudentProfileRow>();
 
   if (!row) {
@@ -115,8 +122,8 @@ studentRoutes.put("/profile", authenticate, requireRole("STUDENT"), async (c) =>
   const rawBody = await c.req.json().catch(() => null);
 
   const existing = await db
-    .prepare("SELECT * FROM student_profiles WHERE user_id = ?")
-    .bind(user.userId)
+    .prepare("SELECT * FROM student_profiles WHERE user_id = ? AND college_id = ?")
+    .bind(user.userId, user.collegeId)
     .first<StudentProfileRow>();
 
   if (!existing) {
@@ -125,13 +132,18 @@ studentRoutes.put("/profile", authenticate, requireRole("STUDENT"), async (c) =>
       return c.json(formatZodError(parsed.error), 400);
     }
 
+    const branchErr = await validateBranchForCollege(db, user.collegeId, parsed.data.branch);
+    if (branchErr) {
+      return c.json({ error: branchErr }, 400);
+    }
+
     const duplicateRoll = await db
-      .prepare("SELECT id FROM student_profiles WHERE roll_number = ?")
-      .bind(parsed.data.rollNumber)
+      .prepare("SELECT id FROM student_profiles WHERE college_id = ? AND roll_number = ?")
+      .bind(user.collegeId, parsed.data.rollNumber)
       .first<{ id: string }>();
 
     if (duplicateRoll) {
-      return c.json({ error: "A student with this roll number is already registered" }, 409);
+      return c.json({ error: "A student with this roll number is already registered in your college" }, 409);
     }
 
     const profileId = crypto.randomUUID();
@@ -139,10 +151,11 @@ studentRoutes.put("/profile", authenticate, requireRole("STUDENT"), async (c) =>
 
     await db
       .prepare(
-        "INSERT INTO student_profiles (id, user_id, roll_number, branch, graduation_year, cgpa, active_backlogs, skills, resume_url, verification_status, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+        "INSERT INTO student_profiles (id, college_id, user_id, roll_number, branch, graduation_year, cgpa, active_backlogs, skills, resume_url, verification_status, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
       )
       .bind(
         profileId,
+        user.collegeId,
         user.userId,
         parsed.data.rollNumber,
         parsed.data.branch,
@@ -203,13 +216,20 @@ studentRoutes.put("/profile", authenticate, requireRole("STUDENT"), async (c) =>
     });
   }
 
+  if (updates.branch) {
+    const branchErr = await validateBranchForCollege(db, user.collegeId, updates.branch);
+    if (branchErr) {
+      return c.json({ error: branchErr }, 400);
+    }
+  }
+
   if (updates.rollNumber && updates.rollNumber !== existing.roll_number) {
     const duplicateRoll = await db
-      .prepare("SELECT id FROM student_profiles WHERE roll_number = ?")
-      .bind(updates.rollNumber)
+      .prepare("SELECT id FROM student_profiles WHERE college_id = ? AND roll_number = ?")
+      .bind(user.collegeId, updates.rollNumber)
       .first<{ id: string }>();
     if (duplicateRoll && duplicateRoll.id !== existing.id) {
-      return c.json({ error: "A student with this roll number is already registered" }, 409);
+      return c.json({ error: "A student with this roll number is already registered in your college" }, 409);
     }
   }
 
@@ -265,8 +285,8 @@ studentRoutes.post("/resume", authenticate, requireRole("STUDENT"), async (c) =>
   }
 
   const existing = await db
-    .prepare("SELECT * FROM student_profiles WHERE user_id = ?")
-    .bind(user.userId)
+    .prepare("SELECT * FROM student_profiles WHERE user_id = ? AND college_id = ?")
+    .bind(user.userId, user.collegeId)
     .first<StudentProfileRow>();
 
   if (!existing) {
@@ -308,7 +328,6 @@ studentRoutes.post("/resume", authenticate, requireRole("STUDENT"), async (c) =>
       .bind(resumeUrl, nowIso, existing.id),
   ];
 
-  // Clean up previous uploaded resume if owned and not the static sample
   if (existing.resume_url && existing.resume_url.startsWith("/uploads/resumes/")) {
     const prevFilename = existing.resume_url.split("/").pop() ?? "";
     if (prevFilename && prevFilename !== "sample-resume.pdf" && prevFilename !== filename) {
@@ -328,6 +347,8 @@ studentRoutes.post("/resume", authenticate, requireRole("STUDENT"), async (c) =>
 });
 
 studentRoutes.get("/", authenticate, requireRole("TPO"), async (c) => {
+  const user = c.get("user")!;
+  const db = c.env.DB;
   const rawStatus = (c.req.query("verificationStatus") ?? "").trim().toUpperCase();
   const rawBranch = (c.req.query("branch") ?? "").trim().toUpperCase();
 
@@ -335,12 +356,15 @@ studentRoutes.get("/", authenticate, requireRole("TPO"), async (c) => {
     return c.json({ error: "verificationStatus must be PENDING, VERIFIED, or REJECTED" }, 400);
   }
 
-  if (rawBranch && !VALID_BRANCHES.has(rawBranch)) {
-    return c.json({ error: `branch must be one of: ${Array.from(VALID_BRANCHES).join(", ")}` }, 400);
+  if (rawBranch) {
+    const branchErr = await validateBranchForCollege(db, user.collegeId, rawBranch);
+    if (branchErr) {
+      return c.json({ error: branchErr }, 400);
+    }
   }
 
-  const conditions: string[] = [];
-  const params: string[] = [];
+  const conditions = ["sp.college_id = ?"];
+  const params: string[] = [user.collegeId];
 
   if (rawStatus) {
     conditions.push("sp.verification_status = ?");
@@ -351,36 +375,40 @@ studentRoutes.get("/", authenticate, requireRole("TPO"), async (c) => {
     params.push(rawBranch);
   }
 
-  const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";
   const sql = `
     SELECT
       sp.*,
       u.id AS u_id,
+      u.college_id AS u_college_id,
       u.email AS u_email,
       u.full_name AS u_full_name,
       u.role AS u_role,
       u.created_at AS u_created_at
     FROM student_profiles sp
     JOIN users u ON u.id = sp.user_id
-    ${whereClause}
+    WHERE ${conditions.join(" AND ")}
     ORDER BY sp.updated_at DESC
   `;
 
-  const stmt = c.env.DB.prepare(sql);
-  const { results } = await (params.length > 0 ? stmt.bind(...params) : stmt).all<
-    StudentProfileRow & {
-      u_id: string;
-      u_email: string;
-      u_full_name: string;
-      u_role: string;
-      u_created_at: string;
-    }
-  >();
+  const { results } = await db
+    .prepare(sql)
+    .bind(...params)
+    .all<
+      StudentProfileRow & {
+        u_id: string;
+        u_college_id: string;
+        u_email: string;
+        u_full_name: string;
+        u_role: string;
+        u_created_at: string;
+      }
+    >();
 
   const students = results.map((row) => ({
     ...mapStudentProfile(row),
     user: mapSafeUser({
       id: row.u_id,
+      college_id: row.u_college_id,
       email: row.u_email,
       full_name: row.u_full_name,
       role: row.u_role,
@@ -392,6 +420,7 @@ studentRoutes.get("/", authenticate, requireRole("TPO"), async (c) => {
 });
 
 studentRoutes.post("/", authenticate, requireRole("TPO"), async (c) => {
+  const user = c.get("user")!;
   const rawBody = await c.req.json().catch(() => null);
   const parsed = adminCreateStudentSchema.safeParse(rawBody);
   if (!parsed.success) {
@@ -412,16 +441,24 @@ studentRoutes.post("/", authenticate, requireRole("TPO"), async (c) => {
     verificationStatus,
   } = parsed.data;
 
+  const branchErr = await validateBranchForCollege(db, user.collegeId, branch);
+  if (branchErr) {
+    return c.json({ error: branchErr }, 400);
+  }
+
   const [existingEmail, existingRoll] = await Promise.all([
-    db.prepare("SELECT id FROM users WHERE email = ?").bind(email).first<{ id: string }>(),
-    db.prepare("SELECT id FROM student_profiles WHERE roll_number = ?").bind(rollNumber).first<{ id: string }>(),
+    db.prepare("SELECT id FROM users WHERE college_id = ? AND email = ?").bind(user.collegeId, email).first<{ id: string }>(),
+    db
+      .prepare("SELECT id FROM student_profiles WHERE college_id = ? AND roll_number = ?")
+      .bind(user.collegeId, rollNumber)
+      .first<{ id: string }>(),
   ]);
 
   if (existingEmail) {
-    return c.json({ error: "An account with this email already exists" }, 409);
+    return c.json({ error: "An account with this email already exists in your college" }, 409);
   }
   if (existingRoll) {
-    return c.json({ error: "A student with this roll number is already registered" }, 409);
+    return c.json({ error: "A student with this roll number is already registered in your college" }, 409);
   }
 
   const userId = crypto.randomUUID();
@@ -431,14 +468,15 @@ studentRoutes.post("/", authenticate, requireRole("TPO"), async (c) => {
 
   await db.batch([
     db
-      .prepare("INSERT INTO users (id, email, password_hash, full_name, role, created_at) VALUES (?, ?, ?, ?, ?, ?)")
-      .bind(userId, email, passwordHash, fullName, "STUDENT", nowIso),
+      .prepare("INSERT INTO users (id, college_id, email, password_hash, full_name, role, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
+      .bind(userId, user.collegeId, email, passwordHash, fullName, "STUDENT", nowIso),
     db
       .prepare(
-        "INSERT INTO student_profiles (id, user_id, roll_number, branch, graduation_year, cgpa, active_backlogs, skills, resume_url, verification_status, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+        "INSERT INTO student_profiles (id, college_id, user_id, roll_number, branch, graduation_year, cgpa, active_backlogs, skills, resume_url, verification_status, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
       )
       .bind(
         profileId,
+        user.collegeId,
         userId,
         rollNumber,
         branch,
@@ -463,6 +501,7 @@ studentRoutes.post("/", authenticate, requireRole("TPO"), async (c) => {
 });
 
 studentRoutes.patch("/:id/verify", authenticate, requireRole("TPO"), async (c) => {
+  const user = c.get("user")!;
   const rawBody = await c.req.json().catch(() => null);
   const parsed = verifyBodySchema.safeParse(rawBody);
   if (!parsed.success) {
@@ -471,15 +510,19 @@ studentRoutes.patch("/:id/verify", authenticate, requireRole("TPO"), async (c) =
 
   const studentId = c.req.param("id");
   const db = c.env.DB;
-  const existing = await db.prepare("SELECT * FROM student_profiles WHERE id = ?").bind(studentId).first<StudentProfileRow>();
+  const existing = await db
+    .prepare("SELECT * FROM student_profiles WHERE id = ? AND college_id = ?")
+    .bind(studentId, user.collegeId)
+    .first<StudentProfileRow>();
+
   if (!existing) {
     return c.json({ error: "Student profile not found" }, 404);
   }
 
   const nowIso = new Date().toISOString();
   await db
-    .prepare("UPDATE student_profiles SET verification_status = ?, updated_at = ? WHERE id = ?")
-    .bind(parsed.data, nowIso, existing.id)
+    .prepare("UPDATE student_profiles SET verification_status = ?, updated_at = ? WHERE id = ? AND college_id = ?")
+    .bind(parsed.data, nowIso, existing.id, user.collegeId)
     .run();
 
   const updated = await db.prepare("SELECT * FROM student_profiles WHERE id = ?").bind(existing.id).first<StudentProfileRow>();

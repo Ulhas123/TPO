@@ -164,7 +164,9 @@ export async function verifyJwt(token: string, secret: string): Promise<AuthUser
     if (
       typeof payload.userId !== "string" ||
       typeof payload.email !== "string" ||
-      !isValidRole(payload.role)
+      !isValidRole(payload.role) ||
+      typeof payload.collegeId !== "string" ||
+      typeof payload.collegeSlug !== "string"
     ) {
       return null;
     }
@@ -173,6 +175,8 @@ export async function verifyJwt(token: string, secret: string): Promise<AuthUser
       userId: payload.userId,
       email: payload.email,
       role: payload.role,
+      collegeId: payload.collegeId,
+      collegeSlug: payload.collegeSlug,
     };
   } catch {
     return null;

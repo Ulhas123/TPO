@@ -35,9 +35,9 @@ const approveBodySchema = z
 
 async function loadRecruiterWithUser(db: D1Database, row: RecruiterProfileRow) {
   const userRow = await db
-    .prepare("SELECT id, email, full_name, role, created_at FROM users WHERE id = ?")
+    .prepare("SELECT id, college_id, email, full_name, role, created_at FROM users WHERE id = ?")
     .bind(row.user_id)
-    .first<Pick<UserRow, "id" | "email" | "full_name" | "role" | "created_at">>();
+    .first<Pick<UserRow, "id" | "college_id" | "email" | "full_name" | "role" | "created_at">>();
 
   return {
     ...mapRecruiterProfile(row),
@@ -48,8 +48,8 @@ async function loadRecruiterWithUser(db: D1Database, row: RecruiterProfileRow) {
 recruiterRoutes.get("/profile", authenticate, requireRole("RECRUITER"), async (c) => {
   const user = c.get("user")!;
   const row = await c.env.DB
-    .prepare("SELECT * FROM recruiter_profiles WHERE user_id = ?")
-    .bind(user.userId)
+    .prepare("SELECT * FROM recruiter_profiles WHERE user_id = ? AND college_id = ?")
+    .bind(user.userId, user.collegeId)
     .first<RecruiterProfileRow>();
 
   if (!row) {
@@ -67,8 +67,8 @@ recruiterRoutes.put("/profile", authenticate, requireRole("RECRUITER"), async (c
   const user = c.get("user")!;
   const db = c.env.DB;
   const existing = await db
-    .prepare("SELECT * FROM recruiter_profiles WHERE user_id = ?")
-    .bind(user.userId)
+    .prepare("SELECT * FROM recruiter_profiles WHERE user_id = ? AND college_id = ?")
+    .bind(user.userId, user.collegeId)
     .first<RecruiterProfileRow>();
 
   if (!existing) {
@@ -113,44 +113,56 @@ recruiterRoutes.put("/profile", authenticate, requireRole("RECRUITER"), async (c
 });
 
 recruiterRoutes.get("/", authenticate, requireRole("TPO"), async (c) => {
+  const user = c.get("user")!;
   const rawStatus = (c.req.query("approvalStatus") ?? "").trim().toUpperCase();
 
   if (rawStatus && !APPROVAL_STATUSES.includes(rawStatus as (typeof APPROVAL_STATUSES)[number])) {
     return c.json({ error: "approvalStatus must be PENDING, APPROVED, or REJECTED" }, 400);
   }
 
-  const whereClause = rawStatus ? "WHERE rp.approval_status = ?" : "";
+  const conditions = ["rp.college_id = ?"];
+  const params: string[] = [user.collegeId];
+  if (rawStatus) {
+    conditions.push("rp.approval_status = ?");
+    params.push(rawStatus);
+  }
+
   const sql = `
     SELECT
       rp.*,
       u.id AS u_id,
+      u.college_id AS u_college_id,
       u.email AS u_email,
       u.full_name AS u_full_name,
       u.role AS u_role,
       u.created_at AS u_created_at,
-      (SELECT COUNT(*) FROM drives d WHERE d.posted_by_recruiter_id = rp.id) AS drive_count
+      (SELECT COUNT(*) FROM drives d WHERE d.posted_by_recruiter_id = rp.id AND d.college_id = rp.college_id) AS drive_count
     FROM recruiter_profiles rp
     JOIN users u ON u.id = rp.user_id
-    ${whereClause}
+    WHERE ${conditions.join(" AND ")}
     ORDER BY rp.updated_at DESC
   `;
 
-  const stmt = c.env.DB.prepare(sql);
-  const { results } = await (rawStatus ? stmt.bind(rawStatus) : stmt).all<
-    RecruiterProfileRow & {
-      u_id: string;
-      u_email: string;
-      u_full_name: string;
-      u_role: string;
-      u_created_at: string;
-      drive_count: number;
-    }
-  >();
+  const { results } = await c.env.DB
+    .prepare(sql)
+    .bind(...params)
+    .all<
+      RecruiterProfileRow & {
+        u_id: string;
+        u_college_id: string;
+        u_email: string;
+        u_full_name: string;
+        u_role: string;
+        u_created_at: string;
+        drive_count: number;
+      }
+    >();
 
   const recruiters = results.map((row) => ({
     ...mapRecruiterProfile(row),
     user: mapSafeUser({
       id: row.u_id,
+      college_id: row.u_college_id,
       email: row.u_email,
       full_name: row.u_full_name,
       role: row.u_role,
@@ -165,6 +177,7 @@ recruiterRoutes.get("/", authenticate, requireRole("TPO"), async (c) => {
 });
 
 recruiterRoutes.post("/", authenticate, requireRole("TPO"), async (c) => {
+  const user = c.get("user")!;
   const rawBody = await c.req.json().catch(() => null);
   const parsed = adminCreateRecruiterSchema.safeParse(rawBody);
   if (!parsed.success) {
@@ -175,9 +188,13 @@ recruiterRoutes.post("/", authenticate, requireRole("TPO"), async (c) => {
   const db = c.env.DB;
   const { fullName, email, password, companyName, designation, companyWebsite, phone, approvalStatus } = parsed.data;
 
-  const existingEmail = await db.prepare("SELECT id FROM users WHERE email = ?").bind(email).first<{ id: string }>();
+  const existingEmail = await db
+    .prepare("SELECT id FROM users WHERE college_id = ? AND email = ?")
+    .bind(user.collegeId, email)
+    .first<{ id: string }>();
+
   if (existingEmail) {
-    return c.json({ error: "An account with this email already exists" }, 409);
+    return c.json({ error: "An account with this email already exists in your college" }, 409);
   }
 
   const userId = crypto.randomUUID();
@@ -187,13 +204,13 @@ recruiterRoutes.post("/", authenticate, requireRole("TPO"), async (c) => {
 
   await db.batch([
     db
-      .prepare("INSERT INTO users (id, email, password_hash, full_name, role, created_at) VALUES (?, ?, ?, ?, ?, ?)")
-      .bind(userId, email, passwordHash, fullName, "RECRUITER", nowIso),
+      .prepare("INSERT INTO users (id, college_id, email, password_hash, full_name, role, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
+      .bind(userId, user.collegeId, email, passwordHash, fullName, "RECRUITER", nowIso),
     db
       .prepare(
-        "INSERT INTO recruiter_profiles (id, user_id, company_name, designation, company_website, phone, approval_status, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
+        "INSERT INTO recruiter_profiles (id, college_id, user_id, company_name, designation, company_website, phone, approval_status, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
       )
-      .bind(recruiterId, userId, companyName, designation, companyWebsite, phone, approvalStatus, nowIso),
+      .bind(recruiterId, user.collegeId, userId, companyName, designation, companyWebsite, phone, approvalStatus, nowIso),
   ]);
 
   const created = await db
@@ -214,6 +231,7 @@ recruiterRoutes.post("/", authenticate, requireRole("TPO"), async (c) => {
 });
 
 recruiterRoutes.patch("/:id/approve", authenticate, requireRole("TPO"), async (c) => {
+  const user = c.get("user")!;
   const rawBody = await c.req.json().catch(() => null);
   const parsed = approveBodySchema.safeParse(rawBody);
   if (!parsed.success) {
@@ -223,8 +241,8 @@ recruiterRoutes.patch("/:id/approve", authenticate, requireRole("TPO"), async (c
   const recruiterId = c.req.param("id");
   const db = c.env.DB;
   const existing = await db
-    .prepare("SELECT * FROM recruiter_profiles WHERE id = ?")
-    .bind(recruiterId)
+    .prepare("SELECT * FROM recruiter_profiles WHERE id = ? AND college_id = ?")
+    .bind(recruiterId, user.collegeId)
     .first<RecruiterProfileRow>();
 
   if (!existing) {
@@ -233,8 +251,8 @@ recruiterRoutes.patch("/:id/approve", authenticate, requireRole("TPO"), async (c
 
   const nowIso = new Date().toISOString();
   await db
-    .prepare("UPDATE recruiter_profiles SET approval_status = ?, updated_at = ? WHERE id = ?")
-    .bind(parsed.data, nowIso, existing.id)
+    .prepare("UPDATE recruiter_profiles SET approval_status = ?, updated_at = ? WHERE id = ? AND college_id = ?")
+    .bind(parsed.data, nowIso, existing.id, user.collegeId)
     .run();
 
   const updated = await db

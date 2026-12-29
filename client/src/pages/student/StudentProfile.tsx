@@ -11,16 +11,17 @@ import {
 import { StatusBadge } from "../../components/StatusBadge";
 import { ApiError, collegeApi, resolveAssetUrl, studentApi } from "../../lib/api";
 import { useAuth } from "../../lib/auth";
-import { MITS_BRANCHES_FALLBACK, type MitsBranch, type StudentProfile } from "../../lib/types";
+import { MITS_BRANCHES_FALLBACK, type CollegeBranch, type StudentProfile } from "../../lib/types";
 
 export function StudentProfilePage() {
-  const { refreshUser } = useAuth();
-  const [branches, setBranches] = useState<MitsBranch[]>(MITS_BRANCHES_FALLBACK);
+  const { user, refreshUser } = useAuth();
+  const initialBranches = user?.college?.branches?.length ? user.college.branches : MITS_BRANCHES_FALLBACK;
+  const [branches, setBranches] = useState<CollegeBranch[]>(initialBranches);
   const [profile, setProfile] = useState<StudentProfile | null>(null);
   const [loading, setLoading] = useState(true);
 
   const [rollNumber, setRollNumber] = useState("");
-  const [branch, setBranch] = useState("CSE");
+  const [branch, setBranch] = useState(initialBranches[0]?.code ?? "CSE");
   const [graduationYear, setGraduationYear] = useState("2027");
   const [cgpa, setCgpa] = useState("");
   const [activeBacklogs, setActiveBacklogs] = useState("0");
@@ -38,11 +39,15 @@ export function StudentProfilePage() {
       try {
         const [profileRes, collegeRes] = await Promise.all([
           studentApi.getProfile(),
-          collegeApi.getInfo().catch(() => null),
+          user?.college?.branches?.length
+            ? Promise.resolve(null)
+            : collegeApi.getInfo(user?.collegeSlug).catch(() => null),
         ]);
         if (!active) return;
 
-        if (collegeRes?.branches?.length) {
+        if (user?.college?.branches?.length) {
+          setBranches(user.college.branches);
+        } else if (collegeRes?.branches?.length) {
           setBranches(collegeRes.branches);
         }
 
@@ -67,7 +72,7 @@ export function StudentProfilePage() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [user?.college?.branches, user?.collegeSlug]);
 
   const isVerified = profile?.verificationStatus === "VERIFIED";
 
@@ -186,7 +191,7 @@ export function StudentProfilePage() {
               disabled={isVerified}
               value={rollNumber}
               onChange={(e) => setRollNumber(e.target.value)}
-              placeholder="0901IT231001"
+              placeholder={user?.college?.enrollmentExample || "0901IT231001"}
               className="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm uppercase focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-500"
             />
           </div>

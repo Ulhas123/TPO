@@ -1,8 +1,9 @@
 import { Router } from "express";
 import { z } from "zod";
-import { MITS_BRANCHES } from "../data/mitsGwaliorData";
+import { formatCollegeSummary } from "../data/collegesData";
 import { prisma } from "../db";
 import { authenticate, requireRole } from "../middleware/auth";
+import { getCollegeBranches } from "../utils/collegeRepo";
 
 const router = Router();
 
@@ -11,16 +12,31 @@ const createAnnouncementSchema = z.object({
   message: z.string().trim().min(5, "Message must be at least 5 characters").max(2000),
 });
 
-router.get("/stats", authenticate, requireRole("TPO"), async (_req, res, next) => {
+const updateCollegeSchema = z.object({
+  name: z.string().trim().min(3).max(160).optional(),
+  shortName: z.string().trim().min(2).max(60).optional(),
+  city: z.string().trim().min(2).max(100).optional(),
+  accreditation: z.string().trim().max(160).optional(),
+  website: z.string().trim().max(200).optional(),
+  tpoEmail: z.string().trim().email().max(120).optional(),
+  studentEmailDomain: z.string().trim().max(100).optional(),
+  enrollmentExample: z.string().trim().max(40).optional(),
+});
+
+router.get("/stats", authenticate, requireRole("TPO"), async (req, res, next) => {
   try {
+    const collegeId = req.user!.collegeId;
     const [
+      collegeBranches,
       students,
       openDrives,
       pendingDrives,
       pendingRecruiters,
       totalApplications,
     ] = await Promise.all([
+      getCollegeBranches(collegeId),
       prisma.studentProfile.findMany({
+        where: { collegeId },
         select: {
           branch: true,
           verificationStatus: true,
@@ -30,10 +46,10 @@ router.get("/stats", authenticate, requireRole("TPO"), async (_req, res, next) =
           },
         },
       }),
-      prisma.drive.count({ where: { status: "OPEN" } }),
-      prisma.drive.count({ where: { status: "PENDING_APPROVAL" } }),
-      prisma.recruiterProfile.count({ where: { approvalStatus: "PENDING" } }),
-      prisma.application.count(),
+      prisma.drive.count({ where: { collegeId, status: "OPEN" } }),
+      prisma.drive.count({ where: { collegeId, status: "PENDING_APPROVAL" } }),
+      prisma.recruiterProfile.count({ where: { collegeId, approvalStatus: "PENDING" } }),
+      prisma.application.count({ where: { drive: { collegeId } } }),
     ]);
 
     const branchMap = new Map<
@@ -41,7 +57,7 @@ router.get("/stats", authenticate, requireRole("TPO"), async (_req, res, next) =
       { branch: string; branchName: string; totalStudents: number; verifiedStudents: number; placedStudents: number }
     >();
 
-    for (const branch of MITS_BRANCHES) {
+    for (const branch of collegeBranches) {
       branchMap.set(branch.code, {
         branch: branch.code,
         branchName: branch.name,
@@ -103,9 +119,10 @@ router.get("/stats", authenticate, requireRole("TPO"), async (_req, res, next) =
   }
 });
 
-router.get("/announcements", authenticate, async (_req, res, next) => {
+router.get("/announcements", authenticate, async (req, res, next) => {
   try {
     const announcements = await prisma.announcement.findMany({
+      where: { collegeId: req.user!.collegeId },
       orderBy: { createdAt: "desc" },
     });
 
@@ -127,12 +144,37 @@ router.post("/announcements", authenticate, requireRole("TPO"), async (req, res,
     }
 
     const announcement = await prisma.announcement.create({
-      data: parsed.data,
+      data: {
+        ...parsed.data,
+        collegeId: req.user!.collegeId,
+      },
     });
 
     res.status(201).json({
       message: "Announcement posted successfully",
       announcement,
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.put("/college", authenticate, requireRole("TPO"), async (req, res, next) => {
+  try {
+    const parsed = updateCollegeSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: parsed.error.issues[0]?.message ?? "Invalid college settings" });
+      return;
+    }
+
+    const updated = await prisma.college.update({
+      where: { id: req.user!.collegeId },
+      data: parsed.data,
+    });
+
+    res.json({
+      message: "College portal settings updated",
+      college: formatCollegeSummary(updated),
     });
   } catch (err) {
     next(err);

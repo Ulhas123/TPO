@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { z } from "zod";
-import { MITS_BRANCHES } from "../data/mitsGwaliorData";
 import { mapApplication, mapDrive, mapSafeUser, mapStudentProfile } from "../db/mappers";
+import { getCollegeBranches } from "../lib/collegeRepo";
 import { checkEligibility } from "../lib/eligibility";
 import { authenticate, requireRole } from "../middleware/auth";
 import type {
@@ -14,7 +14,6 @@ import type {
 
 const applicationRoutes = new Hono<HonoAppEnv>();
 
-const VALID_BRANCHES = new Set(MITS_BRANCHES.map((b) => b.code));
 const APPLICATION_STATUSES = ["APPLIED", "SHORTLISTED", "INTERVIEW", "SELECTED", "REJECTED"] as const;
 
 const updateStatusSchema = z.object({
@@ -24,11 +23,12 @@ const updateStatusSchema = z.object({
 async function assertRecruiterOwnsDrive(
   db: D1Database,
   userId: string,
+  collegeId: string,
   postedByRecruiterId: string | null
 ): Promise<string | null> {
   const recruiter = await db
-    .prepare("SELECT * FROM recruiter_profiles WHERE user_id = ?")
-    .bind(userId)
+    .prepare("SELECT * FROM recruiter_profiles WHERE user_id = ? AND college_id = ?")
+    .bind(userId, collegeId)
     .first<RecruiterProfileRow>();
 
   if (!recruiter || recruiter.approval_status !== "APPROVED") {
@@ -47,14 +47,17 @@ applicationRoutes.post("/drives/:driveId/apply", authenticate, requireRole("STUD
   const user = c.get("user")!;
   const db = c.env.DB;
 
-  const driveRow = await db.prepare("SELECT * FROM drives WHERE id = ?").bind(driveId).first<DriveRow>();
+  const driveRow = await db
+    .prepare("SELECT * FROM drives WHERE id = ? AND college_id = ?")
+    .bind(driveId, user.collegeId)
+    .first<DriveRow>();
   if (!driveRow) {
     return c.json({ error: "Drive not found" }, 404);
   }
 
   const studentRow = await db
-    .prepare("SELECT * FROM student_profiles WHERE user_id = ?")
-    .bind(user.userId)
+    .prepare("SELECT * FROM student_profiles WHERE user_id = ? AND college_id = ?")
+    .bind(user.userId, user.collegeId)
     .first<StudentProfileRow>();
 
   if (studentRow) {
@@ -117,8 +120,8 @@ applicationRoutes.get("/my", authenticate, requireRole("STUDENT"), async (c) => 
   const db = c.env.DB;
 
   const student = await db
-    .prepare("SELECT id FROM student_profiles WHERE user_id = ?")
-    .bind(user.userId)
+    .prepare("SELECT id FROM student_profiles WHERE user_id = ? AND college_id = ?")
+    .bind(user.userId, user.collegeId)
     .first<{ id: string }>();
 
   if (!student) {
@@ -130,6 +133,7 @@ applicationRoutes.get("/my", authenticate, requireRole("STUDENT"), async (c) => 
       `SELECT
         a.*,
         d.id AS d_id,
+        d.college_id AS d_college_id,
         d.posted_by_recruiter_id AS d_posted_by_recruiter_id,
         d.company_name AS d_company_name,
         d.role_title AS d_role_title,
@@ -151,13 +155,14 @@ applicationRoutes.get("/my", authenticate, requireRole("STUDENT"), async (c) => 
       FROM applications a
       JOIN drives d ON d.id = a.drive_id
       LEFT JOIN recruiter_profiles rp ON rp.id = d.posted_by_recruiter_id
-      WHERE a.student_id = ?
+      WHERE a.student_id = ? AND d.college_id = ?
       ORDER BY a.applied_at DESC`
     )
-    .bind(student.id)
+    .bind(student.id, user.collegeId)
     .all<
       ApplicationRow & {
         d_id: string;
+        d_college_id: string;
         d_posted_by_recruiter_id: string | null;
         d_company_name: string;
         d_role_title: string;
@@ -184,6 +189,7 @@ applicationRoutes.get("/my", authenticate, requireRole("STUDENT"), async (c) => 
     drive: {
       ...mapDrive({
         id: row.d_id,
+        college_id: row.d_college_id,
         posted_by_recruiter_id: row.d_posted_by_recruiter_id,
         company_name: row.d_company_name,
         role_title: row.d_role_title,
@@ -227,9 +233,9 @@ applicationRoutes.get("/drives/:driveId", authenticate, requireRole("TPO", "RECR
         rp.designation AS r_designation
       FROM drives d
       LEFT JOIN recruiter_profiles rp ON rp.id = d.posted_by_recruiter_id
-      WHERE d.id = ?`
+      WHERE d.id = ? AND d.college_id = ?`
     )
-    .bind(driveId)
+    .bind(driveId, user.collegeId)
     .first<DriveRow & { r_id: string | null; r_company_name: string | null; r_designation: string | null }>();
 
   if (!driveRow) {
@@ -237,7 +243,12 @@ applicationRoutes.get("/drives/:driveId", authenticate, requireRole("TPO", "RECR
   }
 
   if (user.role === "RECRUITER") {
-    const accessError = await assertRecruiterOwnsDrive(db, user.userId, driveRow.posted_by_recruiter_id);
+    const accessError = await assertRecruiterOwnsDrive(
+      db,
+      user.userId,
+      user.collegeId,
+      driveRow.posted_by_recruiter_id
+    );
     if (accessError) {
       return c.json({ error: accessError }, 403);
     }
@@ -246,16 +257,20 @@ applicationRoutes.get("/drives/:driveId", authenticate, requireRole("TPO", "RECR
   const rawBranch = (c.req.query("branch") ?? "").trim().toUpperCase();
   const rawStatus = (c.req.query("status") ?? "").trim().toUpperCase();
 
-  if (rawBranch && !VALID_BRANCHES.has(rawBranch)) {
-    return c.json({ error: `branch must be one of: ${Array.from(VALID_BRANCHES).join(", ")}` }, 400);
+  if (rawBranch) {
+    const branches = await getCollegeBranches(db, user.collegeId);
+    const valid = new Set(branches.map((b) => b.code.toUpperCase()));
+    if (!valid.has(rawBranch)) {
+      return c.json({ error: `branch must be one of: ${Array.from(valid).join(", ")}` }, 400);
+    }
   }
 
   if (rawStatus && !APPLICATION_STATUSES.includes(rawStatus as (typeof APPLICATION_STATUSES)[number])) {
     return c.json({ error: `status must be one of: ${APPLICATION_STATUSES.join(", ")}` }, 400);
   }
 
-  const conditions = ["a.drive_id = ?"];
-  const params: string[] = [driveRow.id];
+  const conditions = ["a.drive_id = ?", "sp.college_id = ?"];
+  const params: string[] = [driveRow.id, user.collegeId];
 
   if (rawStatus) {
     conditions.push("a.status = ?");
@@ -271,6 +286,7 @@ applicationRoutes.get("/drives/:driveId", authenticate, requireRole("TPO", "RECR
       `SELECT
         a.*,
         sp.id AS s_id,
+        sp.college_id AS s_college_id,
         sp.user_id AS s_user_id,
         sp.roll_number AS s_roll_number,
         sp.branch AS s_branch,
@@ -282,6 +298,7 @@ applicationRoutes.get("/drives/:driveId", authenticate, requireRole("TPO", "RECR
         sp.verification_status AS s_verification_status,
         sp.updated_at AS s_updated_at,
         u.id AS u_id,
+        u.college_id AS u_college_id,
         u.email AS u_email,
         u.full_name AS u_full_name,
         u.role AS u_role,
@@ -296,6 +313,7 @@ applicationRoutes.get("/drives/:driveId", authenticate, requireRole("TPO", "RECR
     .all<
       ApplicationRow & {
         s_id: string;
+        s_college_id: string;
         s_user_id: string;
         s_roll_number: string;
         s_branch: string;
@@ -307,6 +325,7 @@ applicationRoutes.get("/drives/:driveId", authenticate, requireRole("TPO", "RECR
         s_verification_status: string;
         s_updated_at: string;
         u_id: string;
+        u_college_id: string;
         u_email: string;
         u_full_name: string;
         u_role: string;
@@ -319,6 +338,7 @@ applicationRoutes.get("/drives/:driveId", authenticate, requireRole("TPO", "RECR
     student: {
       ...mapStudentProfile({
         id: row.s_id,
+        college_id: row.s_college_id,
         user_id: row.s_user_id,
         roll_number: row.s_roll_number,
         branch: row.s_branch,
@@ -332,6 +352,7 @@ applicationRoutes.get("/drives/:driveId", authenticate, requireRole("TPO", "RECR
       }),
       user: mapSafeUser({
         id: row.u_id,
+        college_id: row.u_college_id,
         email: row.u_email,
         full_name: row.u_full_name,
         role: row.u_role,
@@ -377,9 +398,9 @@ applicationRoutes.patch("/:id/status", authenticate, requireRole("TPO", "RECRUIT
         d.posted_by_recruiter_id AS d_posted_by_recruiter_id
       FROM applications a
       JOIN drives d ON d.id = a.drive_id
-      WHERE a.id = ?`
+      WHERE a.id = ? AND d.college_id = ?`
     )
-    .bind(applicationId)
+    .bind(applicationId, user.collegeId)
     .first<ApplicationRow & { d_posted_by_recruiter_id: string | null }>();
 
   if (!existing) {
@@ -387,7 +408,12 @@ applicationRoutes.patch("/:id/status", authenticate, requireRole("TPO", "RECRUIT
   }
 
   if (user.role === "RECRUITER") {
-    const accessError = await assertRecruiterOwnsDrive(db, user.userId, existing.d_posted_by_recruiter_id);
+    const accessError = await assertRecruiterOwnsDrive(
+      db,
+      user.userId,
+      user.collegeId,
+      existing.d_posted_by_recruiter_id
+    );
     if (accessError) {
       return c.json({ error: accessError }, 403);
     }
@@ -407,9 +433,9 @@ applicationRoutes.patch("/:id/status", authenticate, requireRole("TPO", "RECRUIT
 
   const userRow = studentRow
     ? await db
-        .prepare("SELECT id, email, full_name, role, created_at FROM users WHERE id = ?")
+        .prepare("SELECT id, college_id, email, full_name, role, created_at FROM users WHERE id = ?")
         .bind(studentRow.user_id)
-        .first<{ id: string; email: string; full_name: string; role: string; created_at: string }>()
+        .first<Pick<import("../types").UserRow, "id" | "college_id" | "email" | "full_name" | "role" | "created_at">>()
     : null;
 
   return c.json({

@@ -1,9 +1,11 @@
 import { Hono } from "hono";
 import { z } from "zod";
-import { mapRecruiterProfile, mapSafeUser, mapStudentProfile } from "../db/mappers";
+import { mapCollege, mapRecruiterProfile, mapSafeUser, mapStudentProfile } from "../db/mappers";
+import { findCollegeByIdOrSlug } from "../lib/collegeRepo";
 import { hashPassword, signJwt, verifyPassword } from "../lib/crypto";
 import { authenticate, getJwtSecret } from "../middleware/auth";
 import type {
+  CollegeRow,
   HonoAppEnv,
   RecruiterProfileRow,
   StudentProfileRow,
@@ -15,6 +17,8 @@ const authRoutes = new Hono<HonoAppEnv>();
 
 const registerSchema = z
   .object({
+    collegeId: z.string().trim().optional(),
+    collegeSlug: z.string().trim().optional(),
     role: z.enum(["STUDENT", "RECRUITER"]).default("STUDENT"),
     fullName: z.string().trim().min(2, "Full name must be at least 2 characters").max(100),
     email: z.string().trim().email("Please enter a valid email address").transform((v) => v.toLowerCase()),
@@ -25,6 +29,13 @@ const registerSchema = z
     phone: z.string().trim().max(30).optional(),
   })
   .superRefine((data, ctx) => {
+    if (!data.collegeId && !data.collegeSlug) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["collegeSlug"],
+        message: "Please select your college before creating an account",
+      });
+    }
     if (data.role === "RECRUITER") {
       if (!data.companyName || data.companyName.length < 2) {
         ctx.addIssue({
@@ -44,31 +55,40 @@ const registerSchema = z
   });
 
 const loginSchema = z.object({
+  collegeId: z.string().trim().optional(),
+  collegeSlug: z.string().trim().optional(),
   email: z.string().trim().email("Please enter a valid email address").transform((v) => v.toLowerCase()),
   password: z.string().min(1, "Password is required"),
 });
 
-async function loadUserWithProfiles(db: D1Database, whereColumn: "id" | "email", value: string) {
-  const user = await db
-    .prepare(`SELECT id, email, password_hash, full_name, role, created_at FROM users WHERE ${whereColumn} = ?`)
-    .bind(value)
-    .first<UserRow>();
-
-  if (!user) return null;
-
-  const [studentRow, recruiterRow] = await Promise.all([
+async function loadUserWithProfilesByRow(db: D1Database, user: UserRow) {
+  const [studentRow, recruiterRow, collegeRow] = await Promise.all([
     db.prepare("SELECT * FROM student_profiles WHERE user_id = ?").bind(user.id).first<StudentProfileRow>(),
     db.prepare("SELECT * FROM recruiter_profiles WHERE user_id = ?").bind(user.id).first<RecruiterProfileRow>(),
+    db.prepare("SELECT * FROM colleges WHERE id = ?").bind(user.college_id).first<CollegeRow>(),
   ]);
+
+  const college = collegeRow ? mapCollege(collegeRow) : null;
 
   return {
     passwordHash: user.password_hash,
     safeUser: {
       ...mapSafeUser(user),
+      collegeSlug: college?.slug ?? "",
+      college,
       studentProfile: studentRow ? mapStudentProfile(studentRow) : null,
       recruiterProfile: recruiterRow ? mapRecruiterProfile(recruiterRow) : null,
     },
   };
+}
+
+async function loadUserById(db: D1Database, userId: string) {
+  const user = await db
+    .prepare("SELECT id, college_id, email, password_hash, full_name, role, created_at FROM users WHERE id = ?")
+    .bind(userId)
+    .first<UserRow>();
+  if (!user) return null;
+  return loadUserWithProfilesByRow(db, user);
 }
 
 authRoutes.post("/register", async (c) => {
@@ -79,12 +99,21 @@ authRoutes.post("/register", async (c) => {
     return c.json({ error: firstError, details: parsed.error.flatten().fieldErrors }, 400);
   }
 
-  const { role, fullName, email, password, companyName, designation, companyWebsite, phone } = parsed.data;
+  const { collegeId, collegeSlug, role, fullName, email, password, companyName, designation, companyWebsite, phone } =
+    parsed.data;
   const db = c.env.DB;
 
-  const existing = await db.prepare("SELECT id FROM users WHERE email = ?").bind(email).first<{ id: string }>();
+  const collegeRow = await findCollegeByIdOrSlug(db, (collegeId || collegeSlug)!);
+  if (!collegeRow) {
+    return c.json({ error: "Selected college was not found" }, 404);
+  }
+
+  const existing = await db
+    .prepare("SELECT id FROM users WHERE college_id = ? AND email = ?")
+    .bind(collegeRow.id, email)
+    .first<{ id: string }>();
   if (existing) {
-    return c.json({ error: "An account with this email already exists" }, 409);
+    return c.json({ error: `An account with this email already exists in ${collegeRow.short_name}` }, 409);
   }
 
   const userId = crypto.randomUUID();
@@ -95,14 +124,17 @@ authRoutes.post("/register", async (c) => {
     const recruiterId = crypto.randomUUID();
     await db.batch([
       db
-        .prepare("INSERT INTO users (id, email, password_hash, full_name, role, created_at) VALUES (?, ?, ?, ?, ?, ?)")
-        .bind(userId, email, passwordHash, fullName, "RECRUITER", nowIso),
+        .prepare(
+          "INSERT INTO users (id, college_id, email, password_hash, full_name, role, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)"
+        )
+        .bind(userId, collegeRow.id, email, passwordHash, fullName, "RECRUITER", nowIso),
       db
         .prepare(
-          "INSERT INTO recruiter_profiles (id, user_id, company_name, designation, company_website, phone, approval_status, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
+          "INSERT INTO recruiter_profiles (id, college_id, user_id, company_name, designation, company_website, phone, approval_status, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
         )
         .bind(
           recruiterId,
+          collegeRow.id,
           userId,
           companyName!,
           designation!,
@@ -113,11 +145,11 @@ authRoutes.post("/register", async (c) => {
         ),
     ]);
 
-    const loaded = await loadUserWithProfiles(db, "id", userId);
+    const loaded = await loadUserById(db, userId);
     return c.json(
       {
         token: null,
-        message: "Recruiter account created and pending TPO approval",
+        message: `Recruiter account created and pending approval from ${collegeRow.short_name} TPO`,
         user: loaded!.safeUser,
       },
       201
@@ -125,8 +157,10 @@ authRoutes.post("/register", async (c) => {
   }
 
   await db
-    .prepare("INSERT INTO users (id, email, password_hash, full_name, role, created_at) VALUES (?, ?, ?, ?, ?, ?)")
-    .bind(userId, email, passwordHash, fullName, "STUDENT", nowIso)
+    .prepare(
+      "INSERT INTO users (id, college_id, email, password_hash, full_name, role, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)"
+    )
+    .bind(userId, collegeRow.id, email, passwordHash, fullName, "STUDENT", nowIso)
     .run();
 
   const token = await signJwt(
@@ -134,11 +168,13 @@ authRoutes.post("/register", async (c) => {
       userId,
       email,
       role: "STUDENT",
+      collegeId: collegeRow.id,
+      collegeSlug: collegeRow.slug,
     },
     getJwtSecret(c.env.JWT_SECRET)
   );
 
-  const loaded = await loadUserWithProfiles(db, "id", userId);
+  const loaded = await loadUserById(db, userId);
   return c.json(
     {
       token,
@@ -156,18 +192,80 @@ authRoutes.post("/login", async (c) => {
     return c.json({ error: firstError, details: parsed.error.flatten().fieldErrors }, 400);
   }
 
-  const { email, password } = parsed.data;
-  const loaded = await loadUserWithProfiles(c.env.DB, "email", email);
-  if (!loaded) {
-    return c.json({ error: "Invalid email or password" }, 401);
+  const { email, password, collegeId, collegeSlug } = parsed.data;
+  const db = c.env.DB;
+
+  let matchedUser: UserRow | null = null;
+
+  if (collegeId || collegeSlug) {
+    const collegeRow = await findCollegeByIdOrSlug(db, (collegeId || collegeSlug)!);
+    if (!collegeRow) {
+      return c.json({ error: "Selected college was not found" }, 404);
+    }
+
+    matchedUser = await db
+      .prepare("SELECT id, college_id, email, password_hash, full_name, role, created_at FROM users WHERE college_id = ? AND email = ?")
+      .bind(collegeRow.id, email)
+      .first<UserRow>();
+
+    if (!matchedUser) {
+      return c.json({ error: `Invalid email or password for ${collegeRow.short_name}` }, 401);
+    }
+
+    const valid = await verifyPassword(password, matchedUser.password_hash);
+    if (!valid) {
+      return c.json({ error: "Invalid email or password" }, 401);
+    }
+  } else {
+    const { results } = await db
+      .prepare("SELECT id, college_id, email, password_hash, full_name, role, created_at FROM users WHERE email = ?")
+      .bind(email)
+      .all<UserRow>();
+
+    if (results.length === 0) {
+      return c.json({ error: "Invalid email or password" }, 401);
+    }
+
+    const validUsers: UserRow[] = [];
+    for (const candidate of results) {
+      if (await verifyPassword(password, candidate.password_hash)) {
+        validUsers.push(candidate);
+      }
+    }
+
+    if (validUsers.length === 0) {
+      return c.json({ error: "Invalid email or password" }, 401);
+    }
+
+    if (validUsers.length > 1) {
+      const collegeIds = validUsers.map((u) => u.college_id);
+      const placeholders = collegeIds.map(() => "?").join(",");
+      const { results: collegeRows } = await db
+        .prepare(`SELECT id, slug, name, short_name FROM colleges WHERE id IN (${placeholders})`)
+        .bind(...collegeIds)
+        .all<Pick<CollegeRow, "id" | "slug" | "name" | "short_name">>();
+
+      return c.json(
+        {
+          error: "This email is registered in multiple colleges. Please select your college to sign in.",
+          code: "MULTIPLE_COLLEGES",
+          colleges: collegeRows.map((col) => ({
+            id: col.id,
+            slug: col.slug,
+            name: col.name,
+            shortName: col.short_name,
+          })),
+        },
+        409
+      );
+    }
+
+    matchedUser = validUsers[0];
   }
 
-  const isPasswordValid = await verifyPassword(password, loaded.passwordHash);
-  if (!isPasswordValid) {
-    return c.json({ error: "Invalid email or password" }, 401);
-  }
-
+  const loaded = await loadUserWithProfilesByRow(db, matchedUser);
   const user = loaded.safeUser;
+
   if (user.role === "RECRUITER") {
     const approvalStatus = user.recruiterProfile?.approvalStatus ?? "PENDING";
     if (approvalStatus === "REJECTED") {
@@ -183,6 +281,8 @@ authRoutes.post("/login", async (c) => {
       userId: user.id,
       email: user.email,
       role: user.role as UserRole,
+      collegeId: user.collegeId,
+      collegeSlug: user.collegeSlug,
     },
     getJwtSecret(c.env.JWT_SECRET)
   );
@@ -195,8 +295,8 @@ authRoutes.post("/login", async (c) => {
 
 authRoutes.get("/me", authenticate, async (c) => {
   const authUser = c.get("user")!;
-  const loaded = await loadUserWithProfiles(c.env.DB, "id", authUser.userId);
-  if (!loaded) {
+  const loaded = await loadUserById(c.env.DB, authUser.userId);
+  if (!loaded || loaded.safeUser.collegeId !== authUser.collegeId) {
     return c.json({ error: "User account not found" }, 401);
   }
 

@@ -3,13 +3,14 @@ import { Link } from "react-router-dom";
 import { ArrowLeft, CheckCircle2, ExternalLink, Loader2, AlertCircle } from "lucide-react";
 import { StatusBadge } from "./StatusBadge";
 import { ApiError, applicationApi, collegeApi, resolveAssetUrl } from "../lib/api";
+import { useAuth } from "../lib/auth";
 import {
   APPLICATION_STATUS_OPTIONS,
   MITS_BRANCHES_FALLBACK,
   type Application,
   type ApplicationStatus,
+  type CollegeBranch,
   type Drive,
-  type MitsBranch,
 } from "../lib/types";
 
 interface DriveApplicantsViewProps {
@@ -19,9 +20,12 @@ interface DriveApplicantsViewProps {
 }
 
 export function DriveApplicantsView({ driveId, backTo, backLabel }: DriveApplicantsViewProps) {
+  const { user } = useAuth();
   const [drive, setDrive] = useState<Drive | null>(null);
   const [applications, setApplications] = useState<Application[]>([]);
-  const [branches, setBranches] = useState<MitsBranch[]>(MITS_BRANCHES_FALLBACK);
+  const [branches, setBranches] = useState<CollegeBranch[]>(
+    user?.college?.branches?.length ? user.college.branches : MITS_BRANCHES_FALLBACK
+  );
   const [branchFilter, setBranchFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
   const [loading, setLoading] = useState(true);
@@ -29,13 +33,17 @@ export function DriveApplicantsView({ driveId, backTo, backLabel }: DriveApplica
   const [feedback, setFeedback] = useState<{ type: "success" | "error"; text: string } | null>(null);
 
   useEffect(() => {
+    if (user?.college?.branches?.length) {
+      setBranches(user.college.branches);
+      return;
+    }
     collegeApi
-      .getInfo()
+      .getInfo(user?.collegeSlug)
       .then((res) => {
         if (res.branches?.length) setBranches(res.branches);
       })
       .catch(() => {});
-  }, []);
+  }, [user?.college?.branches, user?.collegeSlug]);
 
   const loadApplicants = useCallback(async () => {
     setLoading(true);

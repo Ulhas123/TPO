@@ -4,10 +4,13 @@ import type {
   ApplicationStatus,
   AuthUser,
   BranchStat,
+  CollegeBranch,
+  CollegeDetails,
+  CollegeDirectoryItem,
+  CollegeSummary,
   Drive,
   DriveStatus,
   DriveType,
-  MitsBranch,
   RecruiterProfile,
   StudentProfile,
   TpoStatsSummary,
@@ -19,12 +22,19 @@ const API_BASE = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/
 export class ApiError extends Error {
   status: number;
   details?: Record<string, string[] | undefined>;
+  data?: Record<string, unknown>;
 
-  constructor(message: string, status: number, details?: Record<string, string[] | undefined>) {
+  constructor(
+    message: string,
+    status: number,
+    details?: Record<string, string[] | undefined>,
+    data?: Record<string, unknown>
+  ) {
     super(message);
     this.name = "ApiError";
     this.status = status;
     this.details = details;
+    this.data = data;
   }
 }
 
@@ -59,31 +69,45 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
     headers.set("Content-Type", "application/json");
   }
 
-  const response = await fetch(`${API_BASE}${path}`, {
-    ...options,
-    headers,
-  });
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE}${path}`, {
+      ...options,
+      headers,
+    });
+  } catch {
+    throw new ApiError(
+      "Cannot connect to the CampusTPO server. Please ensure the server is running and try again.",
+      0
+    );
+  }
 
   const contentType = response.headers.get("content-type") ?? "";
-  const data = contentType.includes("application/json") ? await response.json() : null;
+  let data: unknown = null;
+  if (contentType.includes("application/json")) {
+    try {
+      data = await response.json();
+    } catch {
+      data = null;
+    }
+  }
 
   if (!response.ok) {
+    const objData = data && typeof data === "object" ? (data as Record<string, unknown>) : undefined;
     const message =
-      (data && typeof data === "object" && "error" in data && typeof data.error === "string"
-        ? data.error
-        : null) || `Request failed (${response.status})`;
-    const details =
-      data && typeof data === "object" && "details" in data
-        ? (data.details as Record<string, string[] | undefined>)
-        : undefined;
-    throw new ApiError(message, response.status, details);
+      (objData && typeof objData.error === "string" ? objData.error : null) ||
+      `Request failed (${response.status})`;
+    const details = objData && "details" in objData
+      ? (objData.details as Record<string, string[] | undefined>)
+      : undefined;
+    throw new ApiError(message, response.status, details, objData);
   }
 
   return data as T;
 }
 
 export const authApi = {
-  login(payload: { email: string; password: string }) {
+  login(payload: { email: string; password: string; collegeId?: string; collegeSlug?: string }) {
     return request<{ token: string; user: AuthUser }>("/api/auth/login", {
       method: "POST",
       body: JSON.stringify(payload),
@@ -91,6 +115,8 @@ export const authApi = {
   },
 
   register(payload: {
+    collegeId?: string;
+    collegeSlug?: string;
     role: "STUDENT" | "RECRUITER";
     fullName: string;
     email: string;
@@ -108,6 +134,43 @@ export const authApi = {
 
   me() {
     return request<{ user: AuthUser }>("/api/auth/me");
+  },
+};
+
+export const collegesApi = {
+  list() {
+    return request<{ colleges: CollegeDirectoryItem[] }>("/api/colleges");
+  },
+
+  getBySlug(slugOrId: string) {
+    return request<{ college: CollegeSummary; details: CollegeDetails | null }>(
+      `/api/colleges/${encodeURIComponent(slugOrId)}`
+    );
+  },
+
+  registerCollege(payload: {
+    collegeName: string;
+    shortName: string;
+    slug?: string;
+    city: string;
+    accreditation?: string;
+    website?: string;
+    studentEmailDomain?: string;
+    enrollmentExample?: string;
+    branches?: CollegeBranch[];
+    tpoName: string;
+    tpoEmail: string;
+    password: string;
+  }) {
+    return request<{
+      message: string;
+      token: string;
+      college: CollegeSummary;
+      user: AuthUser;
+    }>("/api/colleges/register", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
   },
 };
 
@@ -309,11 +372,29 @@ export const tpoApi = {
       body: JSON.stringify(payload),
     });
   },
+
+  updateCollege(payload: {
+    name?: string;
+    shortName?: string;
+    city?: string;
+    accreditation?: string;
+    website?: string;
+    tpoEmail?: string;
+    studentEmailDomain?: string;
+    enrollmentExample?: string;
+  }) {
+    return request<{ message: string; college: CollegeSummary }>("/api/tpo/college", {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    });
+  },
 };
 
 export const collegeApi = {
-  getInfo() {
+  getInfo(collegeSlugOrId?: string) {
+    const qs = collegeSlugOrId ? `?college=${encodeURIComponent(collegeSlugOrId)}` : "";
     return request<{
+      college?: CollegeSummary;
       institute: {
         name: string;
         shortName: string;
@@ -321,7 +402,7 @@ export const collegeApi = {
         address: string;
         website: string;
       };
-      branches: MitsBranch[];
-    }>("/api/college/info");
+      branches: CollegeBranch[];
+    }>(`/api/college/info${qs}`);
   },
 };

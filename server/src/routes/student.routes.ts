@@ -4,31 +4,30 @@ import { Prisma } from "@prisma/client";
 import bcrypt from "bcryptjs";
 import { Router } from "express";
 import { z } from "zod";
-import { MITS_BRANCHES } from "../data/mitsGwaliorData";
 import { prisma } from "../db";
 import { authenticate, requireRole } from "../middleware/auth";
 import { RESUMES_DIR, uploadResumeMiddleware } from "../middleware/upload";
+import { getCollegeBranches } from "../utils/collegeRepo";
 
 const router = Router();
 
-const VALID_BRANCHES = new Set(MITS_BRANCHES.map((b) => b.code));
 const VERIFICATION_STATUSES = ["PENDING", "VERIFIED", "REJECTED"] as const;
 
 const safeUserSelect = {
   id: true,
+  collegeId: true,
   email: true,
   fullName: true,
   role: true,
   createdAt: true,
 } as const;
 
-const branchSchema = z
+const branchCodeSchema = z
   .string()
   .trim()
-  .transform((v) => v.toUpperCase())
-  .refine((v) => VALID_BRANCHES.has(v), {
-    message: `Branch must be one of: ${Array.from(VALID_BRANCHES).join(", ")}`,
-  });
+  .min(1, "Branch is required")
+  .max(20)
+  .transform((v) => v.toUpperCase());
 
 const createProfileSchema = z.object({
   rollNumber: z
@@ -37,7 +36,7 @@ const createProfileSchema = z.object({
     .min(3, "Roll number must be at least 3 characters")
     .max(30, "Roll number must not exceed 30 characters")
     .transform((v) => v.toUpperCase()),
-  branch: branchSchema,
+  branch: branchCodeSchema,
   graduationYear: z.coerce
     .number()
     .int("Graduation year must be a whole number")
@@ -103,10 +102,19 @@ function formatZodError(error: z.ZodError) {
   };
 }
 
+async function validateBranchForCollege(collegeId: string, branchCode: string): Promise<string | null> {
+  const branches = await getCollegeBranches(collegeId);
+  const valid = new Set(branches.map((b) => b.code.toUpperCase()));
+  if (!valid.has(branchCode.toUpperCase())) {
+    return `Branch must be one of: ${Array.from(valid).join(", ")}`;
+  }
+  return null;
+}
+
 router.get("/profile", authenticate, requireRole("STUDENT"), async (req, res, next) => {
   try {
-    const profile = await prisma.studentProfile.findUnique({
-      where: { userId: req.user!.userId },
+    const profile = await prisma.studentProfile.findFirst({
+      where: { userId: req.user!.userId, collegeId: req.user!.collegeId },
       include: { user: { select: safeUserSelect } },
     });
 
@@ -118,8 +126,9 @@ router.get("/profile", authenticate, requireRole("STUDENT"), async (req, res, ne
 
 router.put("/profile", authenticate, requireRole("STUDENT"), async (req, res, next) => {
   try {
-    const existing = await prisma.studentProfile.findUnique({
-      where: { userId: req.user!.userId },
+    const user = req.user!;
+    const existing = await prisma.studentProfile.findFirst({
+      where: { userId: user.userId, collegeId: user.collegeId },
     });
 
     if (!existing) {
@@ -129,17 +138,29 @@ router.put("/profile", authenticate, requireRole("STUDENT"), async (req, res, ne
         return;
       }
 
+      const branchErr = await validateBranchForCollege(user.collegeId, parsed.data.branch);
+      if (branchErr) {
+        res.status(400).json({ error: branchErr });
+        return;
+      }
+
       const duplicateRoll = await prisma.studentProfile.findUnique({
-        where: { rollNumber: parsed.data.rollNumber },
+        where: {
+          collegeId_rollNumber: {
+            collegeId: user.collegeId,
+            rollNumber: parsed.data.rollNumber,
+          },
+        },
       });
       if (duplicateRoll) {
-        res.status(409).json({ error: "A student with this roll number is already registered" });
+        res.status(409).json({ error: "A student with this roll number is already registered in your college" });
         return;
       }
 
       const profile = await prisma.studentProfile.create({
         data: {
-          userId: req.user!.userId,
+          collegeId: user.collegeId,
+          userId: user.userId,
           ...parsed.data,
           verificationStatus: "PENDING",
         },
@@ -191,12 +212,25 @@ router.put("/profile", authenticate, requireRole("STUDENT"), async (req, res, ne
       return;
     }
 
+    if (updates.branch) {
+      const branchErr = await validateBranchForCollege(user.collegeId, updates.branch);
+      if (branchErr) {
+        res.status(400).json({ error: branchErr });
+        return;
+      }
+    }
+
     if (updates.rollNumber && updates.rollNumber !== existing.rollNumber) {
       const duplicateRoll = await prisma.studentProfile.findUnique({
-        where: { rollNumber: updates.rollNumber },
+        where: {
+          collegeId_rollNumber: {
+            collegeId: user.collegeId,
+            rollNumber: updates.rollNumber,
+          },
+        },
       });
       if (duplicateRoll && duplicateRoll.id !== existing.id) {
-        res.status(409).json({ error: "A student with this roll number is already registered" });
+        res.status(409).json({ error: "A student with this roll number is already registered in your college" });
         return;
       }
     }
@@ -230,8 +264,8 @@ router.post("/resume", authenticate, requireRole("STUDENT"), uploadResumeMiddlew
       return;
     }
 
-    const existing = await prisma.studentProfile.findUnique({
-      where: { userId: req.user!.userId },
+    const existing = await prisma.studentProfile.findFirst({
+      where: { userId: req.user!.userId, collegeId: req.user!.collegeId },
     });
 
     if (!existing) {
@@ -264,6 +298,7 @@ router.post("/resume", authenticate, requireRole("STUDENT"), uploadResumeMiddlew
 
 router.get("/", authenticate, requireRole("TPO"), async (req, res, next) => {
   try {
+    const user = req.user!;
     const rawStatus =
       typeof req.query.verificationStatus === "string" ? req.query.verificationStatus.trim().toUpperCase() : "";
     const rawBranch = typeof req.query.branch === "string" ? req.query.branch.trim().toUpperCase() : "";
@@ -273,12 +308,15 @@ router.get("/", authenticate, requireRole("TPO"), async (req, res, next) => {
       return;
     }
 
-    if (rawBranch && !VALID_BRANCHES.has(rawBranch)) {
-      res.status(400).json({ error: `branch must be one of: ${Array.from(VALID_BRANCHES).join(", ")}` });
-      return;
+    if (rawBranch) {
+      const branchErr = await validateBranchForCollege(user.collegeId, rawBranch);
+      if (branchErr) {
+        res.status(400).json({ error: branchErr });
+        return;
+      }
     }
 
-    const where: Prisma.StudentProfileWhereInput = {};
+    const where: Prisma.StudentProfileWhereInput = { collegeId: user.collegeId };
     if (rawStatus) {
       where.verificationStatus = rawStatus;
     }
@@ -300,6 +338,7 @@ router.get("/", authenticate, requireRole("TPO"), async (req, res, next) => {
 
 router.post("/", authenticate, requireRole("TPO"), async (req, res, next) => {
   try {
+    const user = req.user!;
     const parsed = adminCreateStudentSchema.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json(formatZodError(parsed.error));
@@ -319,29 +358,37 @@ router.post("/", authenticate, requireRole("TPO"), async (req, res, next) => {
       verificationStatus,
     } = parsed.data;
 
+    const branchErr = await validateBranchForCollege(user.collegeId, branch);
+    if (branchErr) {
+      res.status(400).json({ error: branchErr });
+      return;
+    }
+
     const [existingEmail, existingRoll] = await Promise.all([
-      prisma.user.findUnique({ where: { email } }),
-      prisma.studentProfile.findUnique({ where: { rollNumber } }),
+      prisma.user.findUnique({ where: { collegeId_email: { collegeId: user.collegeId, email } } }),
+      prisma.studentProfile.findUnique({ where: { collegeId_rollNumber: { collegeId: user.collegeId, rollNumber } } }),
     ]);
 
     if (existingEmail) {
-      res.status(409).json({ error: "An account with this email already exists" });
+      res.status(409).json({ error: "An account with this email already exists in your college" });
       return;
     }
     if (existingRoll) {
-      res.status(409).json({ error: "A student with this roll number is already registered" });
+      res.status(409).json({ error: "A student with this roll number is already registered in your college" });
       return;
     }
 
     const passwordHash = await bcrypt.hash(password, 10);
     const createdUser = await prisma.user.create({
       data: {
+        collegeId: user.collegeId,
         fullName,
         email,
         passwordHash,
         role: "STUDENT",
         studentProfile: {
           create: {
+            collegeId: user.collegeId,
             rollNumber,
             branch,
             graduationYear,
@@ -382,8 +429,8 @@ router.patch("/:id/verify", authenticate, requireRole("TPO"), async (req, res, n
       return;
     }
 
-    const existing = await prisma.studentProfile.findUnique({
-      where: { id: req.params.id },
+    const existing = await prisma.studentProfile.findFirst({
+      where: { id: req.params.id, collegeId: req.user!.collegeId },
     });
 
     if (!existing) {

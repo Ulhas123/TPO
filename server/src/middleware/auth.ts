@@ -7,6 +7,8 @@ export interface AuthUser {
   userId: string;
   email: string;
   role: UserRole;
+  collegeId: string;
+  collegeSlug: string;
 }
 
 declare global {
@@ -53,7 +55,9 @@ export function authenticate(req: Request, res: Response, next: NextFunction): v
       decoded === null ||
       typeof decoded.userId !== "string" ||
       typeof decoded.email !== "string" ||
-      !isValidRole(decoded.role)
+      !isValidRole(decoded.role) ||
+      typeof decoded.collegeId !== "string" ||
+      typeof decoded.collegeSlug !== "string"
     ) {
       res.status(401).json({ error: "Invalid authentication token" });
       return;
@@ -63,6 +67,8 @@ export function authenticate(req: Request, res: Response, next: NextFunction): v
       userId: decoded.userId,
       email: decoded.email,
       role: decoded.role,
+      collegeId: decoded.collegeId,
+      collegeSlug: decoded.collegeSlug,
     };
     next();
   } catch {

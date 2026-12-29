@@ -40,7 +40,7 @@ app.use("/api/*", async (c, next) => {
   return corsMiddleware(c, next);
 });
 
-// Ensure D1 schema and MITS Gwalior demo data exist before handling API or resume requests
+// Ensure D1 multi-college schema and seed data exist before handling API or resume requests
 app.use("/api/*", async (c, next) => {
   if (c.req.path !== "/api/health") {
     await ensureDbInitialized(c.env.DB);
@@ -55,7 +55,7 @@ app.use("/uploads/*", async (c, next) => {
 
 app.get("/api/health", async (c) => {
   await ensureDbInitialized(c.env.DB);
-  return c.json({ status: "ok", runtime: "cloudflare-workers", database: "d1" });
+  return c.json({ status: "ok", runtime: "cloudflare-workers", database: "d1", mode: "multi-college-saas" });
 });
 
 app.route("/api/auth", authRoutes);
@@ -64,6 +64,7 @@ app.route("/api/recruiters", recruiterRoutes);
 app.route("/api/drives", driveRoutes);
 app.route("/api/applications", applicationRoutes);
 app.route("/api/tpo", tpoRoutes);
+app.route("/api/colleges", collegeRoutes);
 app.route("/api/college", collegeRoutes);
 app.route("/uploads", uploadRoutes);
 

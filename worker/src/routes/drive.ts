@@ -1,14 +1,13 @@
 import { Hono } from "hono";
 import { z } from "zod";
-import { MITS_BRANCHES } from "../data/mitsGwaliorData";
 import { mapDrive, mapSafeUser, mapStudentProfile } from "../db/mappers";
+import { getCollegeBranches } from "../lib/collegeRepo";
 import { checkEligibility } from "../lib/eligibility";
 import { authenticate, requireRole } from "../middleware/auth";
 import type { DriveRow, HonoAppEnv, RecruiterProfileRow, StudentProfileRow } from "../types";
 
 const driveRoutes = new Hono<HonoAppEnv>();
 
-const VALID_BRANCHES = new Set(MITS_BRANCHES.map((b) => b.code));
 const DRIVE_TYPES = ["FULL_TIME", "INTERNSHIP"] as const;
 const DRIVE_STATUSES = ["PENDING_APPROVAL", "OPEN", "CLOSED", "REJECTED"] as const;
 
@@ -20,11 +19,7 @@ const allowedBranchesSchema = z
   })
   .refine((branches) => branches.length > 0, {
     message: "Select at least one allowed branch",
-  })
-  .refine((branches) => branches.every((branch) => VALID_BRANCHES.has(branch)), {
-    message: `Allowed branches must be from: ${Array.from(VALID_BRANCHES).join(", ")}`,
-  })
-  .transform((branches) => branches.join(","));
+  });
 
 const deadlineSchema = z
   .union([z.string(), z.date()])
@@ -77,11 +72,26 @@ function formatZodError(error: z.ZodError) {
   };
 }
 
+async function validateAllowedBranches(
+  db: D1Database,
+  collegeId: string,
+  branches: string[]
+): Promise<string | null> {
+  const collegeBranches = await getCollegeBranches(db, collegeId);
+  const validSet = new Set(collegeBranches.map((b) => b.code.toUpperCase()));
+  const invalid = branches.filter((b) => !validSet.has(b));
+  if (invalid.length > 0) {
+    return `Allowed branches must be from: ${Array.from(validSet).join(", ")}`;
+  }
+  return null;
+}
+
 interface DriveWithMetaRow extends DriveRow {
   r_id: string | null;
   r_company_name: string | null;
   r_designation: string | null;
   u_id: string | null;
+  u_college_id: string | null;
   u_email: string | null;
   u_full_name: string | null;
   u_role: string | null;
@@ -99,6 +109,7 @@ function formatDriveRow(row: DriveWithMetaRow, includeRecruiterUser = false) {
           ? {
               user: mapSafeUser({
                 id: row.u_id,
+                college_id: row.u_college_id!,
                 email: row.u_email!,
                 full_name: row.u_full_name!,
                 role: row.u_role!,
@@ -124,8 +135,8 @@ driveRoutes.get("/", authenticate, async (c) => {
 
   if (user.role === "STUDENT") {
     const studentRow = await db
-      .prepare("SELECT * FROM student_profiles WHERE user_id = ?")
-      .bind(user.userId)
+      .prepare("SELECT * FROM student_profiles WHERE user_id = ? AND college_id = ?")
+      .bind(user.userId, user.collegeId)
       .first<StudentProfileRow>();
 
     const student = studentRow ? mapStudentProfile(studentRow) : null;
@@ -149,13 +160,14 @@ driveRoutes.get("/", authenticate, async (c) => {
           rp.id AS r_id,
           rp.company_name AS r_company_name,
           rp.designation AS r_designation,
-          NULL AS u_id, NULL AS u_email, NULL AS u_full_name, NULL AS u_role, NULL AS u_created_at,
+          NULL AS u_id, NULL AS u_college_id, NULL AS u_email, NULL AS u_full_name, NULL AS u_role, NULL AS u_created_at,
           (SELECT COUNT(*) FROM applications a WHERE a.drive_id = d.id) AS application_count
         FROM drives d
         LEFT JOIN recruiter_profiles rp ON rp.id = d.posted_by_recruiter_id
-        WHERE d.status = 'OPEN'
+        WHERE d.college_id = ? AND d.status = 'OPEN'
         ORDER BY d.created_at DESC`
       )
+      .bind(user.collegeId)
       .all<DriveWithMetaRow>();
 
     const drives = openDrives.map((row) => {
@@ -178,8 +190,8 @@ driveRoutes.get("/", authenticate, async (c) => {
 
   if (user.role === "RECRUITER") {
     const recruiter = await db
-      .prepare("SELECT * FROM recruiter_profiles WHERE user_id = ?")
-      .bind(user.userId)
+      .prepare("SELECT * FROM recruiter_profiles WHERE user_id = ? AND college_id = ?")
+      .bind(user.userId, user.collegeId)
       .first<RecruiterProfileRow>();
 
     if (!recruiter || recruiter.approval_status !== "APPROVED") {
@@ -191,13 +203,13 @@ driveRoutes.get("/", authenticate, async (c) => {
         `SELECT
           d.*,
           NULL AS r_id, NULL AS r_company_name, NULL AS r_designation,
-          NULL AS u_id, NULL AS u_email, NULL AS u_full_name, NULL AS u_role, NULL AS u_created_at,
+          NULL AS u_id, NULL AS u_college_id, NULL AS u_email, NULL AS u_full_name, NULL AS u_role, NULL AS u_created_at,
           (SELECT COUNT(*) FROM applications a WHERE a.drive_id = d.id) AS application_count
         FROM drives d
-        WHERE d.posted_by_recruiter_id = ?
+        WHERE d.college_id = ? AND d.posted_by_recruiter_id = ?
         ORDER BY d.created_at DESC`
       )
-      .bind(recruiter.id)
+      .bind(user.collegeId, recruiter.id)
       .all<DriveWithMetaRow>();
 
     const drives = results.map((row) => ({
@@ -213,7 +225,13 @@ driveRoutes.get("/", authenticate, async (c) => {
     return c.json({ error: "status must be PENDING_APPROVAL, OPEN, CLOSED, or REJECTED" }, 400);
   }
 
-  const whereClause = rawStatus ? "WHERE d.status = ?" : "";
+  const conditions = ["d.college_id = ?"];
+  const params: string[] = [user.collegeId];
+  if (rawStatus) {
+    conditions.push("d.status = ?");
+    params.push(rawStatus);
+  }
+
   const sql = `
     SELECT
       d.*,
@@ -221,6 +239,7 @@ driveRoutes.get("/", authenticate, async (c) => {
       rp.company_name AS r_company_name,
       rp.designation AS r_designation,
       u.id AS u_id,
+      u.college_id AS u_college_id,
       u.email AS u_email,
       u.full_name AS u_full_name,
       u.role AS u_role,
@@ -229,12 +248,11 @@ driveRoutes.get("/", authenticate, async (c) => {
     FROM drives d
     LEFT JOIN recruiter_profiles rp ON rp.id = d.posted_by_recruiter_id
     LEFT JOIN users u ON u.id = rp.user_id
-    ${whereClause}
+    WHERE ${conditions.join(" AND ")}
     ORDER BY d.created_at DESC
   `;
 
-  const stmt = db.prepare(sql);
-  const { results } = await (rawStatus ? stmt.bind(rawStatus) : stmt).all<DriveWithMetaRow>();
+  const { results } = await db.prepare(sql).bind(...params).all<DriveWithMetaRow>();
   const drives = results.map((row) => formatDriveRow(row, true));
 
   return c.json({ drives });
@@ -250,14 +268,19 @@ driveRoutes.post("/", authenticate, requireRole("TPO", "RECRUITER"), async (c) =
     return c.json(formatZodError(parsed.error), 400);
   }
 
+  const branchErr = await validateAllowedBranches(db, user.collegeId, parsed.data.allowedBranches);
+  if (branchErr) {
+    return c.json({ error: branchErr }, 400);
+  }
+
   let postedByRecruiterId: string | null = null;
   let resolvedCompanyName = parsed.data.companyName;
   let initialStatus: "OPEN" | "PENDING_APPROVAL" = "OPEN";
 
   if (user.role === "RECRUITER") {
     const recruiter = await db
-      .prepare("SELECT * FROM recruiter_profiles WHERE user_id = ?")
-      .bind(user.userId)
+      .prepare("SELECT * FROM recruiter_profiles WHERE user_id = ? AND college_id = ?")
+      .bind(user.userId, user.collegeId)
       .first<RecruiterProfileRow>();
 
     if (!recruiter || recruiter.approval_status !== "APPROVED") {
@@ -277,13 +300,14 @@ driveRoutes.post("/", authenticate, requireRole("TPO", "RECRUITER"), async (c) =
   await db
     .prepare(
       `INSERT INTO drives (
-        id, posted_by_recruiter_id, company_name, role_title, description,
+        id, college_id, posted_by_recruiter_id, company_name, role_title, description,
         drive_type, compensation, location, min_cgpa, max_backlogs,
         allowed_branches, graduation_year, deadline, status, rejection_reason, created_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     )
     .bind(
       driveId,
+      user.collegeId,
       postedByRecruiterId,
       resolvedCompanyName,
       parsed.data.roleTitle,
@@ -293,7 +317,7 @@ driveRoutes.post("/", authenticate, requireRole("TPO", "RECRUITER"), async (c) =
       parsed.data.location,
       parsed.data.minCgpa,
       parsed.data.maxBacklogs,
-      parsed.data.allowedBranches,
+      parsed.data.allowedBranches.join(","),
       parsed.data.graduationYear,
       parsed.data.deadline,
       initialStatus,
@@ -324,7 +348,10 @@ driveRoutes.patch("/:id", authenticate, requireRole("TPO", "RECRUITER"), async (
   const user = c.get("user")!;
   const db = c.env.DB;
 
-  const existing = await db.prepare("SELECT * FROM drives WHERE id = ?").bind(driveId).first<DriveRow>();
+  const existing = await db
+    .prepare("SELECT * FROM drives WHERE id = ? AND college_id = ?")
+    .bind(driveId, user.collegeId)
+    .first<DriveRow>();
   if (!existing) {
     return c.json({ error: "Drive not found" }, 404);
   }
@@ -336,11 +363,19 @@ driveRoutes.patch("/:id", authenticate, requireRole("TPO", "RECRUITER"), async (
   }
 
   const updates = parsed.data;
+  let nextAllowedBranches = existing.allowed_branches;
+  if (updates.allowedBranches) {
+    const branchErr = await validateAllowedBranches(db, user.collegeId, updates.allowedBranches);
+    if (branchErr) {
+      return c.json({ error: branchErr }, 400);
+    }
+    nextAllowedBranches = updates.allowedBranches.join(",");
+  }
 
   if (user.role === "RECRUITER") {
     const recruiter = await db
-      .prepare("SELECT * FROM recruiter_profiles WHERE user_id = ?")
-      .bind(user.userId)
+      .prepare("SELECT * FROM recruiter_profiles WHERE user_id = ? AND college_id = ?")
+      .bind(user.userId, user.collegeId)
       .first<RecruiterProfileRow>();
 
     if (!recruiter || recruiter.approval_status !== "APPROVED") {
@@ -376,7 +411,7 @@ driveRoutes.patch("/:id", authenticate, requireRole("TPO", "RECRUITER"), async (
         graduation_year = ?,
         deadline = ?,
         status = ?
-      WHERE id = ?`
+      WHERE id = ? AND college_id = ?`
     )
     .bind(
       updates.companyName ?? existing.company_name,
@@ -387,11 +422,12 @@ driveRoutes.patch("/:id", authenticate, requireRole("TPO", "RECRUITER"), async (
       updates.location ?? existing.location,
       updates.minCgpa ?? existing.min_cgpa,
       updates.maxBacklogs ?? existing.max_backlogs,
-      updates.allowedBranches ?? existing.allowed_branches,
+      nextAllowedBranches,
       updates.graduationYear ?? existing.graduation_year,
       updates.deadline ?? existing.deadline,
       updates.status ?? existing.status,
-      existing.id
+      existing.id,
+      user.collegeId
     )
     .run();
 
@@ -402,7 +438,7 @@ driveRoutes.patch("/:id", authenticate, requireRole("TPO", "RECRUITER"), async (
         rp.id AS r_id,
         rp.company_name AS r_company_name,
         rp.designation AS r_designation,
-        NULL AS u_id, NULL AS u_email, NULL AS u_full_name, NULL AS u_role, NULL AS u_created_at,
+        NULL AS u_id, NULL AS u_college_id, NULL AS u_email, NULL AS u_full_name, NULL AS u_role, NULL AS u_created_at,
         (SELECT COUNT(*) FROM applications a WHERE a.drive_id = d.id) AS application_count
       FROM drives d
       LEFT JOIN recruiter_profiles rp ON rp.id = d.posted_by_recruiter_id
@@ -419,6 +455,7 @@ driveRoutes.patch("/:id", authenticate, requireRole("TPO", "RECRUITER"), async (
 
 driveRoutes.patch("/:id/review", authenticate, requireRole("TPO"), async (c) => {
   const driveId = c.req.param("id");
+  const user = c.get("user")!;
   const db = c.env.DB;
   const rawBody = await c.req.json().catch(() => null);
   const parsed = reviewDriveSchema.safeParse(rawBody);
@@ -427,7 +464,10 @@ driveRoutes.patch("/:id/review", authenticate, requireRole("TPO"), async (c) => 
     return c.json(formatZodError(parsed.error), 400);
   }
 
-  const existing = await db.prepare("SELECT * FROM drives WHERE id = ?").bind(driveId).first<DriveRow>();
+  const existing = await db
+    .prepare("SELECT * FROM drives WHERE id = ? AND college_id = ?")
+    .bind(driveId, user.collegeId)
+    .first<DriveRow>();
   if (!existing) {
     return c.json({ error: "Drive not found" }, 404);
   }
@@ -436,8 +476,8 @@ driveRoutes.patch("/:id/review", authenticate, requireRole("TPO"), async (c) => 
   const rejectionReason = nextStatus === "REJECTED" ? parsed.data.rejectionReason ?? null : null;
 
   await db
-    .prepare("UPDATE drives SET status = ?, rejection_reason = ? WHERE id = ?")
-    .bind(nextStatus, rejectionReason, existing.id)
+    .prepare("UPDATE drives SET status = ?, rejection_reason = ? WHERE id = ? AND college_id = ?")
+    .bind(nextStatus, rejectionReason, existing.id, user.collegeId)
     .run();
 
   const updated = await db
@@ -448,6 +488,7 @@ driveRoutes.patch("/:id/review", authenticate, requireRole("TPO"), async (c) => 
         rp.company_name AS r_company_name,
         rp.designation AS r_designation,
         u.id AS u_id,
+        u.college_id AS u_college_id,
         u.email AS u_email,
         u.full_name AS u_full_name,
         u.role AS u_role,

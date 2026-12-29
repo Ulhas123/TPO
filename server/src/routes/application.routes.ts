@@ -1,18 +1,18 @@
 import { Prisma } from "@prisma/client";
 import { Router } from "express";
 import { z } from "zod";
-import { MITS_BRANCHES } from "../data/mitsGwaliorData";
 import { prisma } from "../db";
 import { authenticate, requireRole } from "../middleware/auth";
+import { getCollegeBranches } from "../utils/collegeRepo";
 import { checkEligibility } from "../utils/eligibility";
 
 const router = Router();
 
-const VALID_BRANCHES = new Set(MITS_BRANCHES.map((b) => b.code));
 const APPLICATION_STATUSES = ["APPLIED", "SHORTLISTED", "INTERVIEW", "SELECTED", "REJECTED"] as const;
 
 const safeUserSelect = {
   id: true,
+  collegeId: true,
   email: true,
   fullName: true,
   role: true,
@@ -23,9 +23,13 @@ const updateStatusSchema = z.object({
   status: z.enum(APPLICATION_STATUSES),
 });
 
-async function assertRecruiterOwnsDrive(userId: string, postedByRecruiterId: string | null): Promise<string | null> {
-  const recruiter = await prisma.recruiterProfile.findUnique({
-    where: { userId },
+async function assertRecruiterOwnsDrive(
+  userId: string,
+  collegeId: string,
+  postedByRecruiterId: string | null
+): Promise<string | null> {
+  const recruiter = await prisma.recruiterProfile.findFirst({
+    where: { userId, collegeId },
   });
 
   if (!recruiter || recruiter.approvalStatus !== "APPROVED") {
@@ -41,8 +45,9 @@ async function assertRecruiterOwnsDrive(userId: string, postedByRecruiterId: str
 
 router.post("/drives/:driveId/apply", authenticate, requireRole("STUDENT"), async (req, res, next) => {
   try {
-    const drive = await prisma.drive.findUnique({
-      where: { id: req.params.driveId },
+    const user = req.user!;
+    const drive = await prisma.drive.findFirst({
+      where: { id: req.params.driveId, collegeId: user.collegeId },
     });
 
     if (!drive) {
@@ -50,8 +55,8 @@ router.post("/drives/:driveId/apply", authenticate, requireRole("STUDENT"), asyn
       return;
     }
 
-    const student = await prisma.studentProfile.findUnique({
-      where: { userId: req.user!.userId },
+    const student = await prisma.studentProfile.findFirst({
+      where: { userId: user.userId, collegeId: user.collegeId },
     });
 
     if (student) {
@@ -105,8 +110,9 @@ router.post("/drives/:driveId/apply", authenticate, requireRole("STUDENT"), asyn
 
 router.get("/my", authenticate, requireRole("STUDENT"), async (req, res, next) => {
   try {
-    const student = await prisma.studentProfile.findUnique({
-      where: { userId: req.user!.userId },
+    const user = req.user!;
+    const student = await prisma.studentProfile.findFirst({
+      where: { userId: user.userId, collegeId: user.collegeId },
     });
 
     if (!student) {
@@ -115,7 +121,10 @@ router.get("/my", authenticate, requireRole("STUDENT"), async (req, res, next) =
     }
 
     const applications = await prisma.application.findMany({
-      where: { studentId: student.id },
+      where: {
+        studentId: student.id,
+        drive: { collegeId: user.collegeId },
+      },
       include: {
         drive: {
           include: {
@@ -136,8 +145,9 @@ router.get("/my", authenticate, requireRole("STUDENT"), async (req, res, next) =
 
 router.get("/drives/:driveId", authenticate, requireRole("TPO", "RECRUITER"), async (req, res, next) => {
   try {
-    const drive = await prisma.drive.findUnique({
-      where: { id: req.params.driveId },
+    const user = req.user!;
+    const drive = await prisma.drive.findFirst({
+      where: { id: req.params.driveId, collegeId: user.collegeId },
       include: {
         postedByRecruiter: {
           select: { id: true, companyName: true, designation: true },
@@ -150,8 +160,8 @@ router.get("/drives/:driveId", authenticate, requireRole("TPO", "RECRUITER"), as
       return;
     }
 
-    if (req.user!.role === "RECRUITER") {
-      const accessError = await assertRecruiterOwnsDrive(req.user!.userId, drive.postedByRecruiterId);
+    if (user.role === "RECRUITER") {
+      const accessError = await assertRecruiterOwnsDrive(user.userId, user.collegeId, drive.postedByRecruiterId);
       if (accessError) {
         res.status(403).json({ error: accessError });
         return;
@@ -161,9 +171,13 @@ router.get("/drives/:driveId", authenticate, requireRole("TPO", "RECRUITER"), as
     const rawBranch = typeof req.query.branch === "string" ? req.query.branch.trim().toUpperCase() : "";
     const rawStatus = typeof req.query.status === "string" ? req.query.status.trim().toUpperCase() : "";
 
-    if (rawBranch && !VALID_BRANCHES.has(rawBranch)) {
-      res.status(400).json({ error: `branch must be one of: ${Array.from(VALID_BRANCHES).join(", ")}` });
-      return;
+    if (rawBranch) {
+      const branches = await getCollegeBranches(user.collegeId);
+      const valid = new Set(branches.map((b) => b.code.toUpperCase()));
+      if (!valid.has(rawBranch)) {
+        res.status(400).json({ error: `branch must be one of: ${Array.from(valid).join(", ")}` });
+        return;
+      }
     }
 
     if (rawStatus && !APPLICATION_STATUSES.includes(rawStatus as (typeof APPLICATION_STATUSES)[number])) {
@@ -173,12 +187,13 @@ router.get("/drives/:driveId", authenticate, requireRole("TPO", "RECRUITER"), as
 
     const where: Prisma.ApplicationWhereInput = {
       driveId: drive.id,
+      student: {
+        collegeId: user.collegeId,
+        ...(rawBranch ? { branch: rawBranch } : {}),
+      },
     };
     if (rawStatus) {
       where.status = rawStatus;
-    }
-    if (rawBranch) {
-      where.student = { branch: rawBranch };
     }
 
     const applications = await prisma.application.findMany({
@@ -201,6 +216,7 @@ router.get("/drives/:driveId", authenticate, requireRole("TPO", "RECRUITER"), as
 
 router.patch("/:id/status", authenticate, requireRole("TPO", "RECRUITER"), async (req, res, next) => {
   try {
+    const user = req.user!;
     const parsed = updateStatusSchema.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({
@@ -209,8 +225,11 @@ router.patch("/:id/status", authenticate, requireRole("TPO", "RECRUITER"), async
       return;
     }
 
-    const existing = await prisma.application.findUnique({
-      where: { id: req.params.id },
+    const existing = await prisma.application.findFirst({
+      where: {
+        id: req.params.id,
+        drive: { collegeId: user.collegeId },
+      },
       include: { drive: true },
     });
 
@@ -219,8 +238,12 @@ router.patch("/:id/status", authenticate, requireRole("TPO", "RECRUITER"), async
       return;
     }
 
-    if (req.user!.role === "RECRUITER") {
-      const accessError = await assertRecruiterOwnsDrive(req.user!.userId, existing.drive.postedByRecruiterId);
+    if (user.role === "RECRUITER") {
+      const accessError = await assertRecruiterOwnsDrive(
+        user.userId,
+        user.collegeId,
+        existing.drive.postedByRecruiterId
+      );
       if (accessError) {
         res.status(403).json({ error: accessError });
         return;

@@ -1,7 +1,8 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Loader2, Save } from "lucide-react";
 import { collegeApi, type DrivePayload } from "../lib/api";
-import { MITS_BRANCHES_FALLBACK, type Drive, type DriveType, type MitsBranch } from "../lib/types";
+import { useAuth } from "../lib/auth";
+import { MITS_BRANCHES_FALLBACK, type CollegeBranch, type Drive, type DriveType } from "../lib/types";
 
 interface DriveFormProps {
   initialDrive?: Drive | null;
@@ -28,7 +29,10 @@ export function DriveForm({
   onSubmit,
   onCancel,
 }: DriveFormProps) {
-  const [branches, setBranches] = useState<MitsBranch[]>(MITS_BRANCHES_FALLBACK);
+  const { user } = useAuth();
+  const [branches, setBranches] = useState<CollegeBranch[]>(
+    user?.college?.branches?.length ? user.college.branches : MITS_BRANCHES_FALLBACK
+  );
   const [companyName, setCompanyName] = useState(initialDrive?.companyName ?? defaultCompanyName);
   const [roleTitle, setRoleTitle] = useState(initialDrive?.roleTitle ?? "");
   const [description, setDescription] = useState(initialDrive?.description ?? "");
@@ -39,22 +43,31 @@ export function DriveForm({
   const [maxBacklogs, setMaxBacklogs] = useState(String(initialDrive?.maxBacklogs ?? 0));
   const [graduationYear, setGraduationYear] = useState(String(initialDrive?.graduationYear ?? 2027));
   const [deadline, setDeadline] = useState(toDateInputValue(initialDrive?.deadline));
-  const [selectedBranches, setSelectedBranches] = useState<string[]>(() =>
-    initialDrive?.allowedBranches
-      ? initialDrive.allowedBranches.split(",").map((b) => b.trim()).filter(Boolean)
-      : ["CSE", "IT", "AI_DS", "ECE"]
-  );
+  const [selectedBranches, setSelectedBranches] = useState<string[]>(() => {
+    if (initialDrive?.allowedBranches) {
+      return initialDrive.allowedBranches.split(",").map((b) => b.trim()).filter(Boolean);
+    }
+    const available = (user?.college?.branches?.length ? user.college.branches : MITS_BRANCHES_FALLBACK).map(
+      (b) => b.code
+    );
+    const preferred = ["CSE", "IT", "AI_DS", "ECE"].filter((code) => available.includes(code));
+    return preferred.length > 0 ? preferred : available.slice(0, 3);
+  });
   const [submitting, setSubmitting] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
 
   useEffect(() => {
+    if (user?.college?.branches?.length) {
+      setBranches(user.college.branches);
+      return;
+    }
     collegeApi
-      .getInfo()
+      .getInfo(user?.collegeSlug)
       .then((res) => {
         if (res.branches?.length) setBranches(res.branches);
       })
       .catch(() => {});
-  }, []);
+  }, [user?.college?.branches, user?.collegeSlug]);
 
   useEffect(() => {
     if (defaultCompanyName && !initialDrive && !companyName) {
@@ -247,7 +260,11 @@ export function DriveForm({
             <span className="text-slate-300">|</span>
             <button
               type="button"
-              onClick={() => setSelectedBranches(["CSE", "IT", "AI_DS", "CSD", "CSBS", "MAC", "MCA"])}
+              onClick={() =>
+                setSelectedBranches(
+                  branches.filter((b) => b.domain.includes("IT")).map((b) => b.code)
+                )
+              }
               className="font-medium text-indigo-600 hover:underline"
             >
               IT Branches

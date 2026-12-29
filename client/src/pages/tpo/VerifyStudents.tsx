@@ -12,7 +12,8 @@ import {
 } from "lucide-react";
 import { StatusBadge } from "../../components/StatusBadge";
 import { ApiError, collegeApi, resolveAssetUrl, studentApi } from "../../lib/api";
-import { MITS_BRANCHES_FALLBACK, type MitsBranch, type StudentProfile } from "../../lib/types";
+import { useAuth } from "../../lib/auth";
+import { MITS_BRANCHES_FALLBACK, type CollegeBranch, type StudentProfile } from "../../lib/types";
 
 interface StudentFormState {
   fullName: string;
@@ -41,9 +42,11 @@ const INITIAL_FORM: StudentFormState = {
 };
 
 export function VerifyStudents() {
+  const { user } = useAuth();
+  const initialBranches = user?.college?.branches?.length ? user.college.branches : MITS_BRANCHES_FALLBACK;
   const [searchParams, setSearchParams] = useSearchParams();
   const [students, setStudents] = useState<StudentProfile[]>([]);
-  const [branches, setBranches] = useState<MitsBranch[]>(MITS_BRANCHES_FALLBACK);
+  const [branches, setBranches] = useState<CollegeBranch[]>(initialBranches);
   const [statusFilter, setStatusFilter] = useState("PENDING");
   const [branchFilter, setBranchFilter] = useState("");
   const [loading, setLoading] = useState(true);
@@ -65,13 +68,17 @@ export function VerifyStudents() {
   }, [searchParams, setSearchParams]);
 
   useEffect(() => {
+    if (user?.college?.branches?.length) {
+      setBranches(user.college.branches);
+      return;
+    }
     collegeApi
-      .getInfo()
+      .getInfo(user?.collegeSlug)
       .then((res) => {
         if (res.branches?.length) setBranches(res.branches);
       })
       .catch(() => {});
-  }, []);
+  }, [user?.college?.branches, user?.collegeSlug]);
 
   const loadStudents = useCallback(async () => {
     setLoading(true);
@@ -393,7 +400,11 @@ export function VerifyStudents() {
                     required
                     value={form.email}
                     onChange={(e) => setForm((prev) => ({ ...prev, email: e.target.value }))}
-                    placeholder="e.g. 23cs1001@mitsgwl.ac.in"
+                    placeholder={
+                      user?.college?.studentEmailDomain
+                        ? `e.g. 23cs1001@${user.college.studentEmailDomain}`
+                        : "e.g. 23cs1001@mitsgwl.ac.in"
+                    }
                     className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
                   />
                 </div>
@@ -428,7 +439,11 @@ export function VerifyStudents() {
                     maxLength={30}
                     value={form.rollNumber}
                     onChange={(e) => setForm((prev) => ({ ...prev, rollNumber: e.target.value.toUpperCase() }))}
-                    placeholder="e.g. 0901CS231001"
+                    placeholder={
+                      user?.college?.enrollmentExample
+                        ? `e.g. ${user.college.enrollmentExample}`
+                        : "e.g. 0901CS231001"
+                    }
                     className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-sm uppercase focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
                   />
                 </div>

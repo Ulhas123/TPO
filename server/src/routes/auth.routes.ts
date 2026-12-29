@@ -1,13 +1,17 @@
 import { Router } from "express";
 import bcrypt from "bcryptjs";
 import { z } from "zod";
+import { formatCollegeSummary } from "../data/collegesData";
 import { prisma } from "../db";
 import { authenticate, signAuthToken, type UserRole } from "../middleware/auth";
+import { findCollegeByIdOrSlug } from "../utils/collegeRepo";
 
 const router = Router();
 
 const registerSchema = z
   .object({
+    collegeId: z.string().trim().optional(),
+    collegeSlug: z.string().trim().optional(),
     role: z.enum(["STUDENT", "RECRUITER"]).default("STUDENT"),
     fullName: z.string().trim().min(2, "Full name must be at least 2 characters").max(100),
     email: z.string().trim().email("Please enter a valid email address").transform((v) => v.toLowerCase()),
@@ -18,6 +22,13 @@ const registerSchema = z
     phone: z.string().trim().max(30).optional(),
   })
   .superRefine((data, ctx) => {
+    if (!data.collegeId && !data.collegeSlug) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["collegeSlug"],
+        message: "Please select your college before creating an account",
+      });
+    }
     if (data.role === "RECRUITER") {
       if (!data.companyName || data.companyName.length < 2) {
         ctx.addIssue({
@@ -37,13 +48,25 @@ const registerSchema = z
   });
 
 const loginSchema = z.object({
+  collegeId: z.string().trim().optional(),
+  collegeSlug: z.string().trim().optional(),
   email: z.string().trim().email("Please enter a valid email address").transform((v) => v.toLowerCase()),
   password: z.string().min(1, "Password is required"),
 });
 
-function formatUserResponse<T extends { passwordHash: string }>(user: T) {
-  const { passwordHash: _removed, ...safeUser } = user;
-  return safeUser;
+function formatUserResponse<
+  T extends {
+    passwordHash: string;
+    college: Parameters<typeof formatCollegeSummary>[0];
+  },
+>(user: T) {
+  const { passwordHash: _removed, college, ...rest } = user;
+  const collegeSummary = formatCollegeSummary(college);
+  return {
+    ...rest,
+    collegeSlug: collegeSummary.slug,
+    college: collegeSummary,
+  };
 }
 
 router.post("/register", async (req, res, next) => {
@@ -55,11 +78,25 @@ router.post("/register", async (req, res, next) => {
       return;
     }
 
-    const { role, fullName, email, password, companyName, designation, companyWebsite, phone } = parsed.data;
+    const { collegeId, collegeSlug, role, fullName, email, password, companyName, designation, companyWebsite, phone } =
+      parsed.data;
 
-    const existing = await prisma.user.findUnique({ where: { email } });
+    const collegeRow = await findCollegeByIdOrSlug((collegeId || collegeSlug)!);
+    if (!collegeRow) {
+      res.status(404).json({ error: "Selected college was not found" });
+      return;
+    }
+
+    const existing = await prisma.user.findUnique({
+      where: {
+        collegeId_email: {
+          collegeId: collegeRow.id,
+          email,
+        },
+      },
+    });
     if (existing) {
-      res.status(409).json({ error: "An account with this email already exists" });
+      res.status(409).json({ error: `An account with this email already exists in ${collegeRow.shortName}` });
       return;
     }
 
@@ -68,12 +105,14 @@ router.post("/register", async (req, res, next) => {
     if (role === "RECRUITER") {
       const user = await prisma.user.create({
         data: {
+          collegeId: collegeRow.id,
           fullName,
           email,
           passwordHash,
           role: "RECRUITER",
           recruiterProfile: {
             create: {
+              collegeId: collegeRow.id,
               companyName: companyName!,
               designation: designation!,
               companyWebsite: companyWebsite ?? "",
@@ -83,6 +122,7 @@ router.post("/register", async (req, res, next) => {
           },
         },
         include: {
+          college: true,
           studentProfile: true,
           recruiterProfile: true,
         },
@@ -90,7 +130,7 @@ router.post("/register", async (req, res, next) => {
 
       res.status(201).json({
         token: null,
-        message: "Recruiter account created and pending TPO approval",
+        message: `Recruiter account created and pending approval from ${collegeRow.shortName} TPO`,
         user: formatUserResponse(user),
       });
       return;
@@ -98,12 +138,14 @@ router.post("/register", async (req, res, next) => {
 
     const user = await prisma.user.create({
       data: {
+        collegeId: collegeRow.id,
         fullName,
         email,
         passwordHash,
         role: "STUDENT",
       },
       include: {
+        college: true,
         studentProfile: true,
         recruiterProfile: true,
       },
@@ -113,6 +155,8 @@ router.post("/register", async (req, res, next) => {
       userId: user.id,
       email: user.email,
       role: "STUDENT",
+      collegeId: collegeRow.id,
+      collegeSlug: collegeRow.slug,
     });
 
     res.status(201).json({
@@ -133,29 +177,87 @@ router.post("/login", async (req, res, next) => {
       return;
     }
 
-    const { email, password } = parsed.data;
+    const { email, password, collegeId, collegeSlug } = parsed.data;
+    let matchedUser = null;
 
-    const user = await prisma.user.findUnique({
-      where: { email },
-      include: {
-        studentProfile: true,
-        recruiterProfile: true,
-      },
-    });
+    if (collegeId || collegeSlug) {
+      const collegeRow = await findCollegeByIdOrSlug((collegeId || collegeSlug)!);
+      if (!collegeRow) {
+        res.status(404).json({ error: "Selected college was not found" });
+        return;
+      }
 
-    if (!user) {
-      res.status(401).json({ error: "Invalid email or password" });
-      return;
+      const candidate = await prisma.user.findUnique({
+        where: {
+          collegeId_email: {
+            collegeId: collegeRow.id,
+            email,
+          },
+        },
+        include: {
+          college: true,
+          studentProfile: true,
+          recruiterProfile: true,
+        },
+      });
+
+      if (!candidate) {
+        res.status(401).json({ error: `Invalid email or password for ${collegeRow.shortName}` });
+        return;
+      }
+
+      const isPasswordValid = await bcrypt.compare(password, candidate.passwordHash);
+      if (!isPasswordValid) {
+        res.status(401).json({ error: "Invalid email or password" });
+        return;
+      }
+      matchedUser = candidate;
+    } else {
+      const candidates = await prisma.user.findMany({
+        where: { email },
+        include: {
+          college: true,
+          studentProfile: true,
+          recruiterProfile: true,
+        },
+      });
+
+      if (candidates.length === 0) {
+        res.status(401).json({ error: "Invalid email or password" });
+        return;
+      }
+
+      const validUsers = [];
+      for (const candidate of candidates) {
+        if (await bcrypt.compare(password, candidate.passwordHash)) {
+          validUsers.push(candidate);
+        }
+      }
+
+      if (validUsers.length === 0) {
+        res.status(401).json({ error: "Invalid email or password" });
+        return;
+      }
+
+      if (validUsers.length > 1) {
+        res.status(409).json({
+          error: "This email is registered in multiple colleges. Please select your college to sign in.",
+          code: "MULTIPLE_COLLEGES",
+          colleges: validUsers.map((u) => ({
+            id: u.college.id,
+            slug: u.college.slug,
+            name: u.college.name,
+            shortName: u.college.shortName,
+          })),
+        });
+        return;
+      }
+
+      matchedUser = validUsers[0];
     }
 
-    const isPasswordValid = await bcrypt.compare(password, user.passwordHash);
-    if (!isPasswordValid) {
-      res.status(401).json({ error: "Invalid email or password" });
-      return;
-    }
-
-    if (user.role === "RECRUITER") {
-      const approvalStatus = user.recruiterProfile?.approvalStatus ?? "PENDING";
+    if (matchedUser.role === "RECRUITER") {
+      const approvalStatus = matchedUser.recruiterProfile?.approvalStatus ?? "PENDING";
       if (approvalStatus === "REJECTED") {
         res.status(403).json({ error: "Your recruiter registration was rejected by the TPO" });
         return;
@@ -167,14 +269,16 @@ router.post("/login", async (req, res, next) => {
     }
 
     const token = signAuthToken({
-      userId: user.id,
-      email: user.email,
-      role: user.role as UserRole,
+      userId: matchedUser.id,
+      email: matchedUser.email,
+      role: matchedUser.role as UserRole,
+      collegeId: matchedUser.collegeId,
+      collegeSlug: matchedUser.college.slug,
     });
 
     res.json({
       token,
-      user: formatUserResponse(user),
+      user: formatUserResponse(matchedUser),
     });
   } catch (err) {
     next(err);
@@ -186,12 +290,13 @@ router.get("/me", authenticate, async (req, res, next) => {
     const user = await prisma.user.findUnique({
       where: { id: req.user!.userId },
       include: {
+        college: true,
         studentProfile: true,
         recruiterProfile: true,
       },
     });
 
-    if (!user) {
+    if (!user || user.collegeId !== req.user!.collegeId) {
       res.status(401).json({ error: "User account not found" });
       return;
     }
